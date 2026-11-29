@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>计算机组成原理可视化</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<!-- ==================== 顶栏 ==================== -->
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">CPU</span>
+    <span>计算机组成原理可视化</span>
+    <span class="sub">指令流水线 · Cache 存储器 · 数据表示 · 定点乘除</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="pipeline">指令流水线</button>
+    <button class="tab" data-view="cache">Cache 存储器</button>
+    <button class="tab" data-view="number">数据表示</button>
+    <button class="tab" data-view="arith">定点乘除</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：指令流水线
+     ================================================================== -->
+<section class="view active" id="view-pipeline">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>指令序列</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择场景</label>
+            <select id="plPreset"></select>
+          </div>
+          <div class="field">
+            <label>场景说明</label>
+            <div class="desc-box" id="plDesc"></div>
+          </div>
+          <div class="check-line">
+            <input type="checkbox" id="plFwd" checked>
+            <label for="plFwd">启用数据转发（forwarding）</label>
+          </div>
+          <div class="note-line">
+            转发多加了一条 EX/MEM→EX 与 MEM/WB→EX 的数据通路，让上一条指令还没写回的结果
+            就能被下一条直接取用。关掉它再跑一遍，对比右栏的时空图会多出多少空档。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="plSpeedVal">58%</span></label>
+            <input type="range" id="plSpeedRange" min="1" max="100" value="58">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="plRun">开始</button>
+            <button class="btn" id="plStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="plReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>转发收益</div>
+        <div class="card-body" id="plCompare"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>流水线时空图
+          <span class="hint" id="plHint">尚未开始</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="plCanvas"></canvas>
+        </div>
+        <div class="queue-strip">
+          <span class="qlabel">行 = 一条指令，列 = 一个时钟周期</span>
+          <span class="qlabel" style="margin-left:auto" id="plProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>当前各段在处理谁
+          <span class="hint">同时只能有一个段在动</span>
+        </div>
+        <div class="stages" id="plStages"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>寄存器堆与内存</div>
+        <div class="tbl-wrap" id="plRegs"></div>
+        <div id="plMem" style="border-top:1px solid var(--border)"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>运行统计</div>
+        <div class="stats">
+          <div class="stat"><div class="k">总周期数</div><div class="v" id="plStCycles">—</div></div>
+          <div class="stat"><div class="k">执行完的指令</div><div class="v" id="plStExec">—</div></div>
+          <div class="stat"><div class="k">停顿周期</div><div class="v warn" id="plStStall">—</div></div>
+          <div class="stat"><div class="k">冲刷次数</div><div class="v danger" id="plStFlush">—</div></div>
+          <div class="stat"><div class="k">CPI</div><div class="v" id="plStCpi">—</div></div>
+          <div class="stat"><div class="k">理想周期</div><div class="v ok" id="plStIdeal">—</div></div>
+          <div class="stat"><div class="k">额外开销</div><div class="v" id="plStOver">—</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>周期事件
+          <span class="hint">按时间倒序，最新在最上面</span>
+        </div>
+        <div class="ev-log" id="plLog"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：Cache 存储器
+     ================================================================== -->
+<section class="view" id="view-cache">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>访问序列</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择场景</label>
+            <select id="caPreset"></select>
+          </div>
+          <div class="field">
+            <label>场景说明</label>
+            <div class="desc-box" id="caDesc"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>替换策略</div>
+        <div class="card-body">
+          <div class="field">
+            <label>组满时踢哪一行</label>
+            <select id="caPolicy"></select>
+          </div>
+          <div class="note-line">
+            只有「该组已满」时才需要做选择。直接映射每组只有 1 行，策略完全不起作用 ——
+            这也是为什么把策略切成 FIFO 时，直接映射的命中率一点都不会变。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="caSpeedVal">55%</span></label>
+            <input type="range" id="caSpeedRange" min="1" max="100" value="55">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="caRun">开始</button>
+            <button class="btn" id="caStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="caReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>三种映射方式对比</div>
+        <div class="card-body" id="caCompare"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>Cache 结构（组 × 路）
+          <span class="hint" id="caHint">尚未开始</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="caCanvas"></canvas>
+        </div>
+        <div class="queue-strip">
+          <span class="qlabel">绿色 = 命中，蓝色 = 装入，红色 = 这一路刚发生过替换（旧块被换出）</span>
+          <span class="qlabel" style="margin-left:auto" id="caProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>地址位域拆解
+          <span class="hint">标记 + 组号 + 块内偏移</span>
+        </div>
+        <div class="card-body" id="caBitfield"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>3C 缺失分类</div>
+        <div class="card-body" id="caCC"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>结论</div>
+        <div id="caVerdict" class="verdict">点击「开始」，逐步观察每一次访问落到哪一组、命中还是缺失。</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>统计</div>
+        <div class="stats">
+          <div class="stat"><div class="k">访问次数</div><div class="v" id="caStAccess">—</div></div>
+          <div class="stat"><div class="k">命中</div><div class="v ok" id="caStHits">—</div></div>
+          <div class="stat"><div class="k">缺失</div><div class="v danger" id="caStMiss">—</div></div>
+          <div class="stat"><div class="k">命中率</div><div class="v" id="caStRate">—</div></div>
+          <div class="stat"><div class="k">平均访问时间</div><div class="v small" id="caStAmat">—</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>访问记录</div>
+        <div class="ev-log" id="caLog"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：数据表示
+     ================================================================== -->
+<section class="view" id="view-number">
+
+  <div class="subnav">
+    <button class="subtab active" data-sub="ints">① 整数机器数</button>
+    <button class="subtab" data-sub="addsub">② 定点加减与溢出</button>
+    <button class="subtab" data-sub="float">③ 浮点数 IEEE 754</button>
+  </div>
+
+  <!-- ---------- 子模块 ① ---------- -->
+  <div class="subview active" id="sub-ints">
+    <div class="layout">
+      <div>
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>真值与位宽</div>
+          <div class="card-body">
+            <div class="field">
+              <label>真值 x（十进制）</label>
+              <input type="number" id="nuValue" value="-13">
+            </div>
+            <div class="field">
+              <label>位宽</label>
+              <select id="nuBits"></select>
+            </div>
+            <div class="note-line">
+              原码、反码、补码、移码只是同一串二进制位的四种「读法」。
+              取个负数（比如 −13）最容易看出区别：补码和反码会翻遍数值位，
+              移码则只把符号位翻个个儿。
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>逐步推出</div>
+          <div class="card-body">
+            <div class="field">
+              <label>播放速度 <span class="val" id="nuSpeedVal">60%</span></label>
+              <input type="range" id="nuSpeedRange" min="1" max="100" value="60">
+            </div>
+            <div class="btn-row" style="margin-bottom:8px">
+              <button class="btn primary" id="nuRun">开始</button>
+              <button class="btn" id="nuStep">单步</button>
+            </div>
+            <div class="btn-row">
+              <button class="btn" id="nuReset">重置</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>反查：从机器数求真值</div>
+          <div class="card-body">
+            <div class="field">
+              <label>机器数（二进制，可带空格）</label>
+              <input type="text" id="nuCodeInput" placeholder="例如 11110011">
+            </div>
+            <div class="field">
+              <label>按哪种码制解释</label>
+              <select id="nuCodeKind"></select>
+            </div>
+            <div class="field">
+              <label>位宽</label>
+              <select id="nuLookupBits"></select>
+            </div>
+            <div class="btn-row">
+              <button class="btn primary" id="nuLookupBtn">求真值</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>概览</div>
+          <div class="stats" id="nuHead"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="dot"></span>四种机器数对照
+            <span class="hint" id="nuProgress">1 / 5</span>
+          </div>
+          <div class="tbl-wrap" id="nuTable"></div>
+          <div class="card-body" style="border-top:1px solid var(--border)">
+            <div class="note-line" style="margin-top:0" id="nuNote"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>反查结果</div>
+          <div class="card-body">
+            <div class="verdict neutral" id="nuLookupResult">把上面的四码对照表里任意一行填进来试试。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------- 子模块 ② ---------- -->
+  <div class="subview" id="sub-addsub">
+    <div class="layout">
+      <div>
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>运算参数</div>
+          <div class="card-body">
+            <div class="field">
+              <label>操作数 A（十进制）</label>
+              <input type="number" id="nuA" value="100">
+            </div>
+            <div class="field">
+              <label>运算</label>
+              <select id="nuOp">
+                <option value="+">A + B</option>
+                <option value="-">A − B</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>操作数 B（十进制）</label>
+              <input type="number" id="nuB" value="100">
+            </div>
+            <div class="field">
+              <label>位宽</label>
+              <select id="nuBits2"></select>
+            </div>
+            <div class="note-line">
+              先把两个数都写成补码，再用机器加法器相加 —— 位宽是固定的，
+              一旦真值超出范围，最高位的进位就被丢掉了，结果自然就错。
+              试试 <b>100 + 100</b>，或者 8 位下的 <b>0 − (−128)</b>。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>概览</div>
+          <div class="stats" id="nuAsStats"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="dot"></span>单符号位竖式
+            <span class="hint">教材最常用的判溢出方法</span>
+          </div>
+          <div class="card-body" id="nuSum1"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="dot"></span>双符号位竖式
+            <span class="hint">变形补码：最高两位不同就是溢出</span>
+          </div>
+          <div class="card-body" id="nuSum2"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>结论</div>
+          <div id="nuAsVerdict" class="verdict neutral"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------- 子模块 ③ ---------- -->
+  <div class="subview" id="sub-float">
+    <div class="layout">
+      <div>
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>输入</div>
+          <div class="card-body">
+            <div class="field">
+              <label>十进制数（也可填 Infinity / NaN）</label>
+              <input type="text" id="nuFpValue" value="0.1">
+            </div>
+            <div class="field">
+              <label>格式</label>
+              <select id="nuFpFormat"></select>
+            </div>
+            <div class="field">
+              <label>快速填入</label>
+              <div class="btn-row">
+                <button class="btn sm" data-fp="1">1</button>
+                <button class="btn sm" data-fp="-2.5">−2.5</button>
+                <button class="btn sm" data-fp="0.1">0.1</button>
+                <button class="btn sm" data-fp="0.3333333333333333">1/3</button>
+                <button class="btn sm" data-fp="1e-45">最小非规格化</button>
+                <button class="btn sm" data-fp="Infinity">∞</button>
+              </div>
+            </div>
+            <div class="note-line">
+              试试 <b>0.1</b>：它看起来简单，但二进制下是无限循环小数，只能舍入存放，
+              这就是浮点误差的来源。再试试 <b>1e-45</b>，看非规格化数怎么把精度榨干到极限。
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>反解：从位串到数值</div>
+          <div class="card-body">
+            <div class="field">
+              <label>二进制位串或十六进制（0x…）</label>
+              <input type="text" id="nuFpDecode" placeholder="例如 0x3F800000">
+            </div>
+            <div class="btn-row">
+              <button class="btn primary" id="nuFpDecodeBtn">反解</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <div class="card-head">
+            <span class="dot"></span>位域拆解
+            <span class="hint">符号 → 阶码 → 尾数</span>
+          </div>
+          <div class="card-body" id="nuFpField"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>编码明细</div>
+          <div class="tbl-wrap" id="nuFpInfo"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>结论</div>
+          <div id="nuFpVerdict" class="verdict neutral"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>反解结果</div>
+          <div class="card-body">
+            <div class="verdict neutral" id="nuFpDecodeResult"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="dot"></span>特殊值速查
+            <span class="hint">点一行即可反解</span>
+          </div>
+          <div class="tbl-wrap" id="nuFpSpecial"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</section>
+
+<!-- ==================================================================
+     视图四：定点乘除法
+     ================================================================== -->
+<section class="view" id="view-arith">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>算例</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择算法与算例</label>
+            <select id="arPreset"></select>
+          </div>
+          <div class="field">
+            <label>算例说明</label>
+            <div class="desc-box" id="arDesc"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="arSpeedVal">55%</span></label>
+            <input type="range" id="arSpeedRange" min="1" max="100" value="55">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="arRun">开始</button>
+            <button class="btn" id="arStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="arReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>最终结果</div>
+        <div class="stats" id="arResult"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>结论</div>
+        <div id="arVerdict" class="verdict neutral"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>寄存器位串演化
+          <span class="hint" id="arAction">—</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="arCanvas"></canvas>
+        </div>
+        <div class="queue-strip">
+          <span class="qlabel" id="arHint">尚未开始</span>
+          <span class="qlabel" style="margin-left:auto" id="arProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>逐轮数值表
+          <span class="hint">当前行高亮</span>
+        </div>
+        <div class="tbl-wrap scroll-y" id="arTable"></div>
+        <div class="card-body" style="border-top:1px solid var(--border)">
+          <div class="note-line" style="margin-top:0" id="arNote">点击「开始」逐步观察寄存器的变化。</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图五：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="doc card">
+    <div class="card-body" style="padding:22px 26px">
+
+      <h2><span class="mark" style="width:22px;height:22px;font-size:9px">CPU</span>计算机组成原理可视化</h2>
+      <p>
+        这是一个把计算机组成原理里最容易「讲不清楚」的四个主题
+        —— <strong>指令流水线、Cache 存储器、数据表示、定点乘除法</strong> ——
+        做成可逐步播放的教学模拟器。和常见的同类工具不同，它
+        <strong>不依赖任何网络资源与第三方库</strong>：全部图表由原生 Canvas 自绘，
+        双击即用，断网也能跑。
+      </p>
+
+      <h2>一、指令流水线</h2>
+      <p>
+        把一条指令的执行切成五个阶段 <strong>IF（取指）→ ID（译码）→ EX（执行）→ MEM（访存）→ WB（写回）</strong>。
+        理想情况下每个周期都有一条新指令进来、一条老指令出去，所以
+        <code>总周期 ≈ 指令数 + 4</code>，CPI 趋近 1。
+      </p>
+      <p>破坏这个理想状态的有两类冒险：</p>
+      <table class="tbl">
+        <thead><tr><th>冒险类型</th><th>成因</th><th>本实现的处理</th><th>代价</th></tr></thead>
+        <tbody>
+          <tr><td class="txt">数据冒险（ALU）</td><td class="txt">后一条要读前一条的结果，但前一条还没写回</td><td class="txt">转发（EX/MEM→EX）</td><td class="txt">启用转发 0 拍</td></tr>
+          <tr><td class="txt">数据冒险（load-use）</td><td class="txt">LW 的数据要到 MEM 段末才出来，转发也来不及</td><td class="txt">必须插一个气泡</td><td class="txt">1 拍</td></tr>
+          <tr><td class="txt">控制冒险</td><td class="txt">分支方向要到 EX 段末才知道</td><td class="txt">静态预测「不跳转」，失败则冲刷</td><td class="txt">失败时 2 拍</td></tr>
+        </tbody>
+      </table>
+      <div class="tip">
+        <strong>可以亲手验证：</strong>选中「连续 ALU 相关」场景，先启用转发跑一遍（11 拍），
+        再关掉转发跑一遍（21 拍）。时空图上会清楚看到后者每两条指令之间多出 2 个空档 ——
+        一共 10 拍，正是 <code>5 条相关指令 × 2 拍</code>。再把场景换成「load-use 冒险」，
+        会看到即使开着转发也仍然要停 1 拍，这一拍是躲不掉的。
+      </div>
+      <p>
+        <strong>关于时序约定：</strong>本实现假设寄存器堆「前半周期写、后半周期读」，
+        所以生产者处于 WB 段时不产生停顿；不启用转发时，ALU 相关停 2 拍、load-use 也停 2 拍。
+        若按「写回的值下一周期才可读」的更保守约定，则各要多停 1 拍。两种约定教材里都能见到 ——
+        本工具明确写出自己用的是哪一种，方便和你手上的教材对照。
+      </p>
+
+      <h2>二、Cache 存储器</h2>
+      <p>主存按「块」与 Cache 交换。把一个字地址切成三段就能定位一行：</p>
+      <pre><code>块号 = ⌊地址 / 块大小⌋        块内偏移 = 地址 mod 块大小
+组号 = 块号 mod 组数          标记   = ⌊块号 / 组数⌋</code></pre>
+      <p>
+        <strong>三种映射方式其实是同一个公式的不同参数</strong>：
+        直接映射「组数 = 总块数、路数 = 1」，n 路组相联「组数 = 总块数 / n」，
+        全相联「组数 = 1、路数 = 总块数」。
+      </p>
+      <table class="tbl">
+        <thead><tr><th>映射方式</th><th>组数</th><th>路数</th><th>查找代价</th><th>冲突缺失</th></tr></thead>
+        <tbody>
+          <tr><td class="txt">直接映射</td><td>总块数</td><td>1</td><td class="txt">最小（只比一次）</td><td class="txt">最严重</td></tr>
+          <tr><td class="txt">n 路组相联</td><td>总块数 / n</td><td>n</td><td class="txt">折中（组内比 n 次）</td><td class="txt">随 n 增大而减少</td></tr>
+          <tr><td class="txt">全相联</td><td>1</td><td>总块数</td><td class="txt">最大（要比全部）</td><td class="txt">没有</td></tr>
+        </tbody>
+      </table>
+      <div class="tip">
+        <strong>3C 缺失分类是本工具的重点。</strong>强制缺失是「第一次访问」不可避免的；
+        冲突缺失是「访问过、但被映射方式挤掉了」；容量缺失是「工作集比缓存还大」。
+        区分它们的办法是引入一个<strong>影子缓存</strong> —— 一个和主 Cache 同样总块数、
+        但全相联 + LRU 的假想缓存，代表「同样容量下能拿到的最好结果」。
+        访问过的块在影子里还留着，就说明是冲突；影子里也没了，才是容量问题。
+      </div>
+      <p>
+        把场景在「冲突缺失」和「2 路组相联消除冲突」之间来回切换：访问序列一模一样，
+        总块数也一样（都是 4 块），唯一的差别就是路数。命中率从 0% 跳到 60%，
+        这 60% 的差值就是<strong>冲突缺失</strong>的含量。
+      </p>
+
+      <h2>三、数据表示</h2>
+      <p>同一串二进制位，换一种「读法」就是另一个数。以 8 位的 <code>11110011</code> 为例：</p>
+      <table class="tbl">
+        <thead><tr><th>码制</th><th>−13 的表示</th><th>规则</th><th>特点</th></tr></thead>
+        <tbody>
+          <tr><td class="txt">原码</td><td>10001101</td><td class="txt">最高位是符号，其余是绝对值</td><td class="txt">0 有两种写法，减法要单独处理符号</td></tr>
+          <tr><td class="txt">反码</td><td>11110010</td><td class="txt">负数：符号位不变，数值位取反</td><td class="txt">同样有两个 0</td></tr>
+          <tr><td class="txt">补码</td><td>11110011</td><td class="txt">负数：反码 + 1（= 2^n − |x|）</td><td class="txt">0 唯一，加减法可以统一成加法</td></tr>
+          <tr><td class="txt">移码</td><td>01110011</td><td class="txt">补码的符号位取反（= 真值 + 2^(n−1)）</td><td class="txt">能按无符号数直接比大小，用作浮点阶码</td></tr>
+        </tbody>
+      </table>
+      <p>
+        补码能被硬件直接使用，关键就在于它把减法变成了加法：<code>a − b = a + [−b]补</code>。
+        但位宽固定，一旦真值超出范围，最高位的进位就被丢掉了 —— 这就是溢出。
+      </p>
+      <div class="tip">
+        <strong>两种溢出判定方法：</strong>
+        ① <strong>单符号位法</strong>：两个操作数符号相同、而结果符号与之相反，就溢出；
+        ② <strong>双符号位法</strong>（变形补码）：把两个操作数的符号位各扩展一位后在 n+1 位下相加，
+        结果最高两位不同即溢出（01 = 正溢出，10 = 负溢出）。
+        把 A、B 都设成 100 试试，两种方法会同时报警。
+      </div>
+      <h3>IEEE 754 浮点数</h3>
+      <p>单精度 1 + 8 + 23，双精度 1 + 11 + 52。数值 = <code>(−1)^S × 1.M × 2^(E−偏移)</code>，单精度偏移 127、双精度偏移 1023。</p>
+      <table class="tbl">
+        <thead><tr><th>阶码字段</th><th>尾数字段</th><th>含义</th></tr></thead>
+        <tbody>
+          <tr><td>全 0</td><td>全 0</td><td class="txt">±0</td></tr>
+          <tr><td>全 0</td><td>非 0</td><td class="txt">非规格化数，隐含位是 0 而不是 1，用来平滑地逼近 0</td></tr>
+          <tr><td>非 0 非全 1</td><td>任意</td><td class="txt">规格化数，隐含位是 1</td></tr>
+          <tr><td>全 1</td><td>全 0</td><td class="txt">±∞</td></tr>
+          <tr><td>全 1</td><td>非 0</td><td class="txt">NaN（不是数）</td></tr>
+        </tbody>
+      </table>
+      <p>
+        <strong>为什么 0.1 存不准？</strong>0.1 在二进制下是无限循环小数
+        <code>0.0001100110011…</code>，23 位尾数装不下，只能舍入成最近的表示，
+        于是 0.1 实际存成了 0.100000001490116…。同理 1/3、0.2 都不能精确表示 ——
+        这解释了为什么 <code>0.1 + 0.2 !== 0.3</code>。
+      </p>
+
+      <h2>四、定点乘除法</h2>
+      <table class="tbl">
+        <thead><tr><th>算法</th><th>符号处理</th><th>每轮做什么</th><th>总轮数</th></tr></thead>
+        <tbody>
+          <tr><td class="txt">原码一位乘法</td><td class="txt">符号单独异或</td><td class="txt">看乘数最低位决定加不加被乘数，再整体右移</td><td class="txt">n 轮</td></tr>
+          <tr><td class="txt">Booth 补码乘法</td><td class="txt">符号数值一起算</td><td class="txt">看 (Q0, Q−1)：01 加 M、10 减 M、相同不动，再算术右移</td><td class="txt">n 轮</td></tr>
+          <tr><td class="txt">原码加减交替除法</td><td class="txt">符号单独异或</td><td class="txt">R ≥ 0 做 2R−y 记 1，R &lt; 0 做 2R+y 记 0</td><td class="txt">n 轮（末轮负再恢复）</td></tr>
+        </tbody>
+      </table>
+      <div class="tip">
+        <strong>Booth 的巧妙之处：</strong>两位编码把「一长串连续的 1」压缩成「一次加 + 一次减」，
+        所以<strong>运算次数与乘数里 1 的个数无关</strong>，只与位数有关。
+        把「+3 × +5」和「−3 × −5」两个算例都跑一遍，会发现中间过程不同、
+        但结果都是 <code>00001111</code>（负负得正）。
+      </div>
+      <p>
+        <strong>除法的一个细节：</strong>余数的定标是 <code>R × 2^(−2n)</code>，不是 <code>2^(−n)</code>。
+        因为递推式是 <code>R_i = 2R_(i−1) ± y</code>，n 轮之后
+        <code>R_n = 2^n·X − Q'·Y</code>，两边同除 <code>2^(2n)</code> 才得到
+        <code>x = q·y + R_n/2^(2n)</code>。这一点在用「0.1011 ÷ 0.1101」那个算例验算时最容易发现。
+      </p>
+
+      <h2>五、设计说明</h2>
+      <p>四个模块的算法全部写成普通函数，一次性算出<strong>帧序列</strong>：</p>
+      <pre><code>function simulate(cfg) {
+  var frames = [帧0, 帧1, ...];   // 每一帧是一个完整的状态快照
+  return { frames: frames, result: 最终统计 };
+}</code></pre>
+      <p>
+        好处是算法文件里<strong>没有任何 DOM 代码</strong>：同一份算法既能在浏览器里驱动动画，
+        也能被 Node 直接加载做自动化测试，暂停、单步、调速都只动播放器、不动算法本身。
+        所有帧都是深拷贝出来的纯数据，所以「跳到任意一帧」不会污染后续状态。
+      </p>
+      <p>
+        为了让结果完全可复现，随机性（Cache 的 RANDOM 替换策略）用固定种子的线性同余发生器，
+        而不是 <code>Math.random()</code> —— 这样每一个期望值都能手工推演、逐项断言。
+      </p>
+
+      <h2>六、操作速查</h2>
+      <table class="tbl">
+        <tbody>
+          <tr><td>开始 / 暂停</td><td>逐帧推进</td></tr>
+          <tr><td>单步</td><td>只推进一帧，适合对着讲解逐步演示</td></tr>
+          <tr><td>改动参数</td><td>参数一改立刻重跑，不需要手动点重置</td></tr>
+          <tr><td>速度滑块</td><td>拉得越高单帧推进越多步，高速挡是真的快</td></tr>
+          <tr><td>数据表示页</td><td>顶部三个小标签切换「整数机器数 / 定点加减 / 浮点数」</td></tr>
+        </tbody>
+      </table>
+
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ==================== 脚本 ==================== -->
+<script src="js/util.js"></script>
+<script src="js/player.js"></script>
+<script src="js/algorithms/pipeline.js"></script>
+<script src="js/algorithms/cache.js"></script>
+<script src="js/algorithms/number.js"></script>
+<script src="js/algorithms/arith.js"></script>
+<script src="js/pipeline-page.js"></script>
+<script src="js/cache-page.js"></script>
+<script src="js/number-page.js"></script>
+<script src="js/arith-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

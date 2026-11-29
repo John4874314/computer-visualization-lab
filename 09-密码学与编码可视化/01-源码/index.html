@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>密码学与编码可视化</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<!-- ==================== 顶栏 ==================== -->
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">CR</span>
+    <span>密码学与编码可视化</span>
+    <span class="sub">哈希 · 对称加密 · 公钥 · 编码</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="hash">哈希与校验</button>
+    <button class="tab" data-view="cipher">对称加密</button>
+    <button class="tab" data-view="pubkey">公钥密码</button>
+    <button class="tab" data-view="encoding">编码</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：哈希与校验
+     ================================================================== -->
+<section class="view active" id="view-hash">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>输入</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择示例</label>
+            <select id="hashPreset"></select>
+          </div>
+          <div class="field">
+            <label>文本内容 <span class="val" id="hashLen">0 字节</span></label>
+            <input type="text" id="hashInput" value="hello">
+          </div>
+          <div class="field">
+            <label>哈希算法</label>
+            <select id="hashAlgo">
+              <option value="sha256">SHA-256（密码学哈希）</option>
+              <option value="crc32">CRC-32（校验和）</option>
+              <option value="fletcher">Fletcher-16（校验和）</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>雪崩效应</div>
+        <div class="card-body">
+          <div class="field">
+            <label>翻转第几个 bit <span class="val" id="flipIdx">0</span></label>
+            <input type="range" id="flipRange" min="0" max="7" value="0">
+          </div>
+          <label class="switch">
+            <span>标出翻转的 bit</span>
+            <input type="checkbox" id="markFlip" checked>
+            <span class="track"></span>
+          </label>
+          <div class="btn-row" style="margin-top:6px">
+            <button class="btn primary" id="btnAvalanche">跑完整雪崩测试</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>CRC 逐字节</div>
+        <div class="card-body">
+          <div class="btn-row">
+            <button class="btn" id="btnCrcStep">下一字节</button>
+            <button class="btn" id="btnCrcReset">重置</button>
+          </div>
+          <div class="progress"><div class="bar" id="crcProgress"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>摘要输出
+          <span class="hint" id="hashHint">SHA-256 · 256 bit</span>
+        </div>
+        <div id="hashOut" class="hexstr">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>原始 vs 翻转一位</div>
+        <div class="hexstr" id="hashDiff" style="background:var(--panel-2)">—</div>
+        <div class="stats">
+          <div class="stat"><div class="k">翻转 bit 数</div><div class="v small" id="stFlipBits">0</div></div>
+          <div class="stat"><div class="k">输出总 bit</div><div class="v small" id="stTotalBits">256</div></div>
+          <div class="stat"><div class="k">变化比例</div><div class="v small" id="stRatio">0%</div></div>
+          <div class="stat"><div class="k">理论期望</div><div class="v small ok">50%</div></div>
+        </div>
+        <div class="verdict info" id="hashVerdict">
+          密码学哈希的判据：改<strong>一个 bit</strong>，输出应当有<strong>一半的 bit</strong>翻转。
+          达不到这一点的函数，就不具备雪崩效应。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>雪崩测试分布
+          <span class="hint" id="avHint">未运行</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="avCanvas" width="960" height="300"></canvas>
+        </div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#3b56d4"></span>翻转 bit 数分布</div>
+          <div class="item"><span class="sw" style="background:#10b981"></span>理论期望 50%</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：对称加密
+     ================================================================== -->
+<section class="view" id="view-cipher">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>算法</div>
+        <div class="card-body">
+          <div class="field">
+            <select id="cipherAlgo">
+              <option value="caesar">凯撒密码（单表替换）</option>
+              <option value="vigenere">维吉尼亚（多表替换）</option>
+              <option value="aes">AES-128（分组密码）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>选择文本</label>
+            <select id="cipherText"></select>
+          </div>
+          <div class="field" id="keyField">
+            <label>密钥 / 位移 <span class="val" id="keyVal">3</span></label>
+            <input type="range" id="keyRange" min="1" max="25" value="3">
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="aesCtl" style="display:none">
+        <div class="card-head"><span class="dot"></span>AES 轮次</div>
+        <div class="card-body">
+          <div class="field">
+            <label>当前帧 <span class="val" id="aesFrame">0 / 40</span></label>
+            <span id="aesPhase" style="font-size:12px;color:var(--text-dim)">AddRoundKey</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnAesRun">自动播放</button>
+            <button class="btn" id="btnAesStep">单步</button>
+          </div>
+          <div class="btn-row" style="margin-top:8px">
+            <button class="btn" id="btnAesReset">回到第一帧</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>频率分析</div>
+        <div class="card-body" id="freqBox">
+          <div style="font-size:12px;color:var(--text-mute)">加密后这里显示字母频率分布。</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>加密结果
+          <span class="hint" id="cipherHint">凯撒 · 位移 3</span>
+        </div>
+        <div class="card-body">
+          <div style="font-size:12px;color:var(--text-dim);margin-bottom:6px">明文</div>
+          <div id="plainText" style="font-family:var(--mono);font-size:12.5px;line-height:1.7;background:var(--panel-2);padding:10px;border-radius:6px;word-break:break-all">—</div>
+          <div style="font-size:12px;color:var(--text-dim);margin:12px 0 6px">密文</div>
+          <div id="cipherOut" style="font-family:var(--mono);font-size:12.5px;line-height:1.7;background:#1f2937;color:#e5e7eb;padding:10px;border-radius:6px;word-break:break-all">—</div>
+        </div>
+      </div>
+
+      <div class="card" id="aesStateCard" style="display:none">
+        <div class="card-head">
+          <span class="dot"></span>AES 状态矩阵（列优先）
+          <span class="hint" id="aesStateHint">初始</span>
+        </div>
+        <div class="bytes-grid" id="aesState"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>字母频率对比
+          <span class="hint" id="freqHint">明文 vs 密文</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="freqCanvas" width="960" height="320"></canvas>
+        </div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#3b56d4"></span>明文频率</div>
+          <div class="item"><span class="sw" style="background:#ef4444"></span>密文频率</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>凯撒暴力破解</div>
+        <div class="tbl-wrap">
+          <table class="tbl" id="bruteTable">
+            <thead><tr><th>位移</th><th>结果</th></tr></thead>
+            <tbody id="bruteBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：公钥密码
+     ================================================================== -->
+<section class="view" id="view-pubkey">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>RSA 参数</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择参数组</label>
+            <select id="rsaPreset"></select>
+          </div>
+          <div class="field">
+            <label>明文（数字）<span class="val" id="msgVal">65</span></label>
+            <input type="number" id="rsaMsg" value="65" min="0">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>密钥</div>
+        <div class="stats" style="grid-template-columns:1fr 1fr">
+          <div class="stat"><div class="k">p</div><div class="v small" id="rsaP">—</div></div>
+          <div class="stat"><div class="k">q</div><div class="v small" id="rsaQ">—</div></div>
+          <div class="stat"><div class="k">n = p·q</div><div class="v small" id="rsaN">—</div></div>
+          <div class="stat"><div class="k">φ(n)</div><div class="v small" id="rsaPhi">—</div></div>
+          <div class="stat"><div class="k">公钥 e</div><div class="v small ok" id="rsaE">—</div></div>
+          <div class="stat"><div class="k">私钥 d</div><div class="v small danger" id="rsaD">—</div></div>
+        </div>
+        <div class="verdict info" style="margin-top:0">
+          公钥 <code>(e, n)</code> 可以公开发出去；私钥 <code>(d, n)</code> 必须保密。
+          安全性来自：知道 <strong>n</strong> 但分解不出 <strong>p</strong> 和 <strong>q</strong>。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>Diffie-Hellman</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择参数组</label>
+            <select id="dhPreset"></select>
+          </div>
+        </div>
+        <div class="stats" style="grid-template-columns:1fr 1fr">
+          <div class="stat"><div class="k">A = g^a mod p</div><div class="v small" id="dhA">—</div></div>
+          <div class="stat"><div class="k">B = g^b mod p</div><div class="v small" id="dhB">—</div></div>
+          <div class="stat"><div class="k">Alice 算得</div><div class="v small ok" id="dhSA">—</div></div>
+          <div class="stat"><div class="k">Bob 算得</div><div class="v small ok" id="dhSB">—</div></div>
+        </div>
+        <div class="verdict" id="dhVerdict"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>RSA 加密解密链路
+          <span class="hint" id="rsaHint">教科书例子</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="rsaCanvas" width="960" height="300"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>快速幂逐步（c = m^e mod n）</div>
+        <div class="el-wrap" style="padding:10px 14px">
+          <div class="bytes-grid" id="modpowSteps" style="padding:0"></div>
+        </div>
+        <div class="verdict ok" id="rsaVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>离散对数有多难
+          <span class="hint" id="dhHint">穷举耗时</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="dhCanvas" width="960" height="260"></canvas>
+        </div>
+        <div class="verdict warn" id="dhCrackVerdict">
+          窃听者能看到 p、g、A、B，但要从 A 反推 a 需要解离散对数。
+          p 小的时候几毫秒就破；p 大 20 位，穷举量就是天文数字。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：编码
+     ================================================================== -->
+<section class="view" id="view-encoding">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>输入</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择示例</label>
+            <select id="encPreset"></select>
+          </div>
+          <div class="field">
+            <label>文本</label>
+            <input type="text" id="encInput" value="abc">
+          </div>
+          <div class="field">
+            <label>编码方式</label>
+            <select id="encMode">
+              <option value="base64">Base64</option>
+              <option value="utf8">UTF-8 字节</option>
+              <option value="url">URL 百分号编码</option>
+              <option value="huffman">Huffman 压缩</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>Huffman 示例</div>
+        <div class="card-body">
+          <div class="field">
+            <select id="huffPreset"></select>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="k">原始</div><div class="v small" id="hOrig">—</div></div>
+          <div class="stat"><div class="k">压缩后</div><div class="v small ok" id="hEnc">—</div></div>
+          <div class="stat"><div class="k">压缩率</div><div class="v small" id="hRatio">—</div></div>
+          <div class="stat"><div class="k">符号种类</div><div class="v small" id="hUnique">—</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>字符码表</div>
+        <div class="tbl-wrap" style="max-height:260px;overflow-y:auto">
+          <table class="tbl">
+            <thead><tr><th>字符</th><th class="num">频率</th><th>码字</th><th class="num">位数</th></tr></thead>
+            <tbody id="huffCodes"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>编码结果
+          <span class="hint" id="encHint">Base64</span>
+        </div>
+        <div class="card-body">
+          <div style="font-size:12px;color:var(--text-dim);margin-bottom:6px">输入（按字符拆开）</div>
+          <div id="encInChars" style="font-family:var(--mono);font-size:12.5px;background:var(--panel-2);padding:10px;border-radius:6px;word-break:break-all">—</div>
+          <div style="font-size:12px;color:var(--text-dim);margin:12px 0 6px">输出</div>
+          <div id="encOut" style="font-family:var(--mono);font-size:12.5px;background:#1f2937;color:#e5e7eb;padding:10px;border-radius:6px;word-break:break-all;line-height:1.8">—</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>字节对照
+          <span class="hint" id="byteHint">逐字节</span>
+        </div>
+        <div class="tbl-wrap" style="max-height:300px;overflow-y:auto">
+          <table class="tbl">
+            <thead><tr><th>字符</th><th class="num">码点</th><th>UTF-8 字节</th><th class="num">字节数</th><th>编码片段</th></tr></thead>
+            <tbody id="byteBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>Huffman 树
+          <span class="hint" id="huffHint">左 0 右 1</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="huffCanvas" width="960" height="340"></canvas>
+        </div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#3b56d4"></span>内部节点（频率和）</div>
+          <div class="item"><span class="sw" style="background:#d97706"></span>叶子（字符）</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图五：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="doc">
+    <h2>一、这个项目在做什么</h2>
+    <p>
+      前八个项目要么讲「逻辑怎么流动」，要么讲「几何怎么变成像素」。
+      密码学讲的是第三个问题：<strong>怎么让信息只有该看到的人能看</strong>。
+      它不靠藏起来，靠的是数学难题 —— 这一点是它和别的科目最不一样的地方。
+    </p>
+    <table class="tbl">
+      <tbody>
+        <tr><td>哈希</td><td>单向压缩。改一位，输出面目全非，且不可逆推</td></tr>
+        <tr><td>对称加密</td><td>一把钥匙开一把锁。快，但钥匙怎么送过去？</td></tr>
+        <tr><td>公钥密码</td><td>两把钥匙。公开的那把能锁，只有私有的那把能开</td></tr>
+        <tr><td>编码</td><td>不保密，只负责「换个形式表达同样的字节」</td></tr>
+      </tbody>
+    </table>
+    <div class="tip">
+      编码 ≠ 加密。Base64 一眼就能解开，它只是为了让二进制能塞进文本通道。
+      把 Base64 当加密用，是新手最常见的误解之一。
+    </div>
+
+    <h2>二、雪崩效应：哈希的判据</h2>
+    <p>
+      一个好的密码学哈希，改动输入的一个 bit，输出应当有<strong>大约一半的 bit</strong>翻转。
+      这不是比喻，是可测量的：
+    </p>
+    <pre><code>d = popcount(hash(m) XOR hash(m 翻转一位))
+理想值 ≈ 128（256 bit 输出的一半）</code></pre>
+    <p>
+      本项目的做法：把输入的第一个 bit 翻过来，重新算哈希，逐 bit 比较，
+      红色标出翻转的位置。
+    </p>
+    <h3>CRC 为什么不行</h3>
+    <p>
+      CRC-32 的雪崩效应很弱 —— 它是<strong>线性</strong>的，改一位只影响少数几个字节。
+      这正是它适合做「传输错误检测」而不适合做「密码学哈希」的原因：
+      它要的是快速发现错误，不是抵抗攻击。
+    </p>
+    <p>
+      跑一次「完整雪崩测试」，会看到两条完全不同的分布曲线：
+      SHA-256 集中在 128 附近，CRC 则散在低位数区。
+    </p>
+
+    <h2>三、从凯撒到 AES：每一步解决的弱点</h2>
+    <table class="tbl">
+      <tbody>
+        <tr>
+          <td>凯撒</td>
+          <td>26 种可能。暴力破解一瞬间，频率分析也致命</td>
+        </tr>
+        <tr>
+          <td>维吉尼亚</td>
+          <td>多表替换，字母不再固定映射。但密钥重复，「卡西斯基检验」能定出密钥长度</td>
+        </tr>
+        <tr>
+          <td>AES</td>
+          <td>分组密码，10 轮混淆 + 扩散。没有可利用的统计结构</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>频率分析为什么能破凯撒</h3>
+    <p>
+      英文里 E、T、A 出现最多。单表替换只是把这些字母整体挪了位置，
+      「谁最多」这个序关系完全保留 —— 所以对照频率曲线就能反推出位移。
+    </p>
+    <p>
+      本项目把明文和密文的字母频率画成两组柱子，并排对比。
+      凯撒的柱子形状和明文<strong>完全一样</strong>，只是横向平移；
+      维吉尼亚会压平一些；AES 输出则完全看不出结构（它根本按字节工作，不认字母）。
+    </p>
+
+    <h2>四、AES 的四步在做什么</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>SubBytes</td><td>逐字节查 S 盒。<strong>唯一的非线性步骤</strong>，没有它 AES 就是线性的，可直接解方程</td></tr>
+        <tr><td>ShiftRows</td><td>第 r 行左移 r 格。把同列数据打散到不同列</td></tr>
+        <tr><td>MixColumns</td><td>每列乘固定矩阵。一个字节变化扩散到整列</td></tr>
+        <tr><td>AddRoundKey</td><td>与轮密钥异或。这是唯一引入<strong>密钥</strong>的步骤</td></tr>
+      </tbody>
+    </table>
+    <p>
+      四步合起来，10 轮之后任何一个输入 bit 都会影响全部 128 个输出 bit。
+      本项目逐轮画出状态矩阵，可以一格一格看数据怎么被打散。
+    </p>
+
+    <h2>五、RSA 的安全性来自哪里</h2>
+    <p>
+      生成密钥：
+    </p>
+    <pre><code>n = p × q                （p、q 是两个大素数）
+φ(n) = (p-1)(q-1)
+e · d ≡ 1 (mod φ(n))</code></pre>
+    <p>
+      公钥是 <code>(e, n)</code>，谁都能拿到。加密 <code>c = m^e mod n</code>；
+      解密 <code>m = c^d mod n</code>。
+    </p>
+    <p>
+      想算出 d，必须先知道 φ(n)；想知道 φ(n)，必须先把 n 分解成 p × q。
+      而<strong>大整数分解目前没有多项式算法</strong> —— 这就是全部的安全性来源。
+    </p>
+    <div class="tip">
+      本项目用的 p、q 只有两三位数，是为了让 d = 2753 这种数字能直接看懂。
+      真实的 RSA 用 1024 位以上的素数，n 有 600 多位十进制数字。
+      <strong>这个实现不能用于生产</strong>。
+    </div>
+
+    <h2>六、Diffie-Hellman：怎么在公开信道上商量密钥</h2>
+    <p>
+      问题：双方要对称加密，但得先共享一把钥匙；可这条信道有人在听。
+    </p>
+    <pre><code>公开参数 p、g
+Alice 选私钥 a，发 A = g^a mod p
+Bob   选私钥 b，发 B = g^b mod p
+共享密钥 = B^a = A^b = g^(ab) mod p</code></pre>
+    <p>
+      窃听者看得到 p、g、A、B。要算出 g^(ab)，他得先从 A 反推出 a ——
+      这叫<strong>离散对数问题</strong>，和因式分解一样没有已知的多项式解法。
+    </p>
+    <p>
+      本项目把「穷举破解」也做了出来：p = 23 时几毫秒就找到 a；
+      换成 p = 1009，尝试次数直接涨到几百；再大就没法在页面上跑完了。
+      这条曲线就是「为什么密钥要够长」的直观答案。
+    </p>
+
+    <h2>七、四种编码各自解决什么</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>Base64</td><td>二进制塞进只允许 ASCII 的通道。3 字节 → 4 字符，体积 +33%</td></tr>
+        <tr><td>UTF-8</td><td>Unicode 码点 → 字节流。变长，ASCII 兼容（英文仍占 1 字节）</td></tr>
+        <tr><td>URL</td><td>任意字节塞进 URL。不允许的字符转 %XX，中文先 UTF-8 再转</td></tr>
+        <tr><td>Huffman</td><td>按频率分配变长码。高频短码，无损压缩</td></tr>
+      </tbody>
+    </table>
+    <h3>Base64 为什么涨 33%</h3>
+    <p>
+      3 个字节是 24 bit，切成 4 个 6 bit，每个 6 bit 查表得 1 个字符。
+      所以 3 字节变 4 字符 —— 4/3 ≈ 1.33。
+    </p>
+    <p>
+      不足 3 字节时用 <code>=</code> 补齐。1 字节补 <code>==</code>，2 字节补 <code>=</code>。
+      这就是为什么 Base64 串尾经常见到等号。
+    </p>
+    <h3>Huffman 的压缩率怎么算</h3>
+    <pre><code>压缩后位数 = Σ(字符频率 × 该字符码长)
+原始位数   = 字符数 × 8</code></pre>
+    <p>
+      「abracadabra」是最经典的例子：a 出现 5 次拿最短码 <code>0</code>，
+      其余各 1~2 次拿 3 bit 码，88 bit 压到 23 bit，压缩到 26%。
+      反过来，如果所有字符频率都一样，Huffman 一点也压不动 —— 页面上有这组对照。
+    </p>
+
+    <h2>八、操作速查</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>拖动 bit 滑块</td><td>哈希页翻转输入的一个 bit，看输出有多少位变了</td></tr>
+        <tr><td>跑完整雪崩测试</td><td>对每个 bit 位置都试一次，画出分布直方图</td></tr>
+        <tr><td>切换加密算法</td><td>对称页对比三种算法的频率曲线形态</td></tr>
+        <tr><td>AES 单步</td><td>逐帧看 40 步里状态矩阵怎么变</td></tr>
+        <tr><td>换 RSA 参数</td><td>公钥页换一组 p、q，看 n、φ、d 怎么跟着变</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<!-- ==================== 脚本 ==================== -->
+<script src="js/algorithms/hash.js"></script>
+<script src="js/algorithms/cipher.js"></script>
+<script src="js/algorithms/pubkey.js"></script>
+<script src="js/algorithms/encoding.js"></script>
+<script src="js/hash-page.js"></script>
+<script src="js/cipher-page.js"></script>
+<script src="js/pubkey-page.js"></script>
+<script src="js/encoding-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

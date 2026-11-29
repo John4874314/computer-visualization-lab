@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>计算机图形学可视化</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<!-- ==================== 顶栏 ==================== -->
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">CG</span>
+    <span>计算机图形学可视化</span>
+    <span class="sub">光栅化 · 贝塞尔 · 光照 · 深度缓冲</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="raster">光栅化</button>
+    <button class="tab" data-view="bezier">贝塞尔曲线</button>
+    <button class="tab" data-view="light">光照模型</button>
+    <button class="tab" data-view="depth">深度缓冲</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：光栅化
+     ================================================================== -->
+<section class="view active" id="view-raster">
+  <div class="layout">
+
+    <!-- 左栏：控制 -->
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>三角形</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择示例</label>
+            <select id="triSelect"></select>
+          </div>
+          <div class="field">
+            <label>顶点坐标 <span class="val" id="triInfo">—</span></label>
+            <div style="font-size:12px;color:var(--text-dim);line-height:1.55" id="triDesc"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>采样与抗锯齿</div>
+        <div class="card-body">
+          <div class="field">
+            <label>采样密度 <span class="val" id="msaaVal">1×（无 AA）</span></label>
+            <input type="range" id="msaaRange" min="1" max="4" step="1" value="1">
+          </div>
+          <label class="switch">
+            <span>左上规则</span>
+            <input type="checkbox" id="tlRule" checked>
+            <span class="track"></span>
+          </label>
+          <label class="switch">
+            <span>显示测试过的像素</span>
+            <input type="checkbox" id="showTested">
+            <span class="track"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="rspeedVal">中</span></label>
+            <input type="range" id="rspeedRange" min="1" max="100" value="55">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="btnRRun">开始</button>
+            <button class="btn" id="btnRStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="btnRReset">重置</button>
+            <button class="btn" id="btnRAll">直接填满</button>
+          </div>
+          <div class="progress"><div class="bar" id="rProgress"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右栏：可视化 -->
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>像素网格
+          <span class="hint" id="rHint">逐像素测试中</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="rasterCanvas" class="pixel-canvas" width="960" height="640"></canvas>
+          <div class="overlay-msg" id="rOverlay"></div>
+        </div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#4f6ef7"></span>三角内部</div>
+          <div class="item"><span class="sw" style="background:#c7d2fe"></span>部分覆盖（AA）</div>
+          <div class="item"><span class="sw" style="background:#f1f5f9;border:1px solid #cbd5e1"></span>测试未命中</div>
+          <div class="item"><span class="sw" style="background:#ef4444"></span>当前像素</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>光栅化统计</div>
+        <div class="stats">
+          <div class="stat"><div class="k">覆盖像素</div><div class="v" id="stCovered">0</div></div>
+          <div class="stat"><div class="k">理论面积</div><div class="v" id="stTheory">0</div></div>
+          <div class="stat"><div class="k">覆盖面积和</div><div class="v" id="stCovSum">0</div></div>
+          <div class="stat"><div class="k">相对误差</div><div class="v ok" id="stError">0%</div></div>
+          <div class="stat"><div class="k">包围盒像素</div><div class="v small" id="stBBox">0</div></div>
+        </div>
+        <div class="verdict info" id="rVerdict">
+          光栅化的核心问题只有一个：<strong>这个像素要不要涂</strong>。三角形面积是连续的，像素是离散的，两者的差就是锯齿。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：贝塞尔曲线
+     ================================================================== -->
+<section class="view" id="view-bezier">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>曲线</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择示例</label>
+            <select id="bezSelect"></select>
+          </div>
+          <div class="field">
+            <label>参数 t <span class="val" id="tVal">0.50</span></label>
+            <input type="range" id="tRange" min="0" max="1000" value="500">
+          </div>
+          <label class="switch">
+            <span>显示 de Casteljau 层</span>
+            <input type="checkbox" id="showLevels" checked>
+            <span class="track"></span>
+          </label>
+          <label class="switch">
+            <span>显示控制多边形</span>
+            <input type="checkbox" id="showCage" checked>
+            <span class="track"></span>
+          </label>
+          <label class="switch">
+            <span>显示切线</span>
+            <input type="checkbox" id="showTangent">
+            <span class="track"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>扁平化精度</div>
+        <div class="card-body">
+          <div class="field">
+            <label>容差 <span class="val" id="tolVal">0.25 px</span></label>
+            <input type="range" id="tolRange" min="1" max="40" value="5">
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="btnBezAuto">动画 t</button>
+            <button class="btn" id="btnBezReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>数值对照</div>
+        <div class="card-body" id="bezCompare">
+          <div style="font-size:12px;color:var(--text-mute)">拖动 t，这里会同时给出 de Casteljau 与 Bernstein 的求值结果。</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>曲线与控制多边形
+          <span class="hint" id="bezHint">拖动控制点试试</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="bezierCanvas" width="960" height="520"></canvas>
+        </div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#0ea5e9"></span>曲线</div>
+          <div class="item"><span class="sw" style="background:#cbd5e1"></span>控制多边形</div>
+          <div class="item"><span class="sw" style="background:#f59e0b"></span>插值层</div>
+          <div class="item"><span class="sw" style="background:#ef4444"></span>当前点</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>扁平化结果</div>
+        <div class="stats">
+          <div class="stat"><div class="k">线段数</div><div class="v" id="stSegs">0</div></div>
+          <div class="stat"><div class="k">递归层数</div><div class="v" id="stDepth">0</div></div>
+          <div class="stat"><div class="k">折线长度</div><div class="v small" id="stLen">0</div></div>
+          <div class="stat"><div class="k">控制点数</div><div class="v small" id="stPts">0</div></div>
+        </div>
+        <div class="verdict info">
+          <strong>de Casteljau</strong> 只做一件事：反复取中点连线。砍到只剩一个点，那就是曲线上的点。
+          它不用求任何多项式，这也是它能推广到任意阶的原因。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：光照模型
+     ================================================================== -->
+<section class="view" id="view-light">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>光照参数</div>
+        <div class="card-body">
+          <div class="field">
+            <label>光照模型</label>
+            <select id="lightModel">
+              <option value="phong">Phong（反射向量）</option>
+              <option value="blinn">Blinn-Phong（半程向量）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>材质底色</label>
+            <div class="swatch-row" id="matRow" style="padding:4px 0 0"></div>
+          </div>
+          <div class="field">
+            <label>高光指数 <span class="val" id="shinVal">32</span></label>
+            <input type="range" id="shinRange" min="1" max="128" value="32">
+          </div>
+          <div class="field">
+            <label>高光强度 <span class="val" id="ksVal">0.55</span></label>
+            <input type="range" id="ksRange" min="0" max="100" value="55">
+          </div>
+          <div class="field">
+            <label>光源方位 <span class="val" id="lightAzVal">右上</span></label>
+            <input type="range" id="lightAz" min="0" max="359" value="315">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>光源高度</div>
+        <div class="card-body">
+          <div class="field">
+            <label>仰角 <span class="val" id="lightElVal">35°</span></label>
+            <input type="range" id="lightEl" min="1" max="89" value="35">
+          </div>
+          <label class="switch">
+            <span>环境光</span>
+            <input type="checkbox" id="showAmb" checked>
+            <span class="track"></span>
+          </label>
+          <label class="switch">
+            <span>漫反射</span>
+            <input type="checkbox" id="showDif" checked>
+            <span class="track"></span>
+          </label>
+          <label class="switch">
+            <span>镜面高光</span>
+            <input type="checkbox" id="showSpec" checked>
+            <span class="track"></span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>光照球
+          <span class="hint" id="lightHint">Phong · 高光指数 32</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="lightCanvas" width="960" height="420"></canvas>
+        </div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#f59e0b"></span>环境光</div>
+          <div class="item"><span class="sw" style="background:#10b981"></span>漫反射</div>
+          <div class="item"><span class="sw" style="background:#ef4444"></span>镜面高光</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>三项分量（球心像素）</div>
+        <div class="stats">
+          <div class="stat"><div class="k">环境光</div><div class="v small" id="stAmb">—</div></div>
+          <div class="stat"><div class="k">漫反射</div><div class="v small ok" id="stDif">—</div></div>
+          <div class="stat"><div class="k">高光</div><div class="v small danger" id="stSpec">—</div></div>
+          <div class="stat"><div class="k">法线</div><div class="v small" id="stNormal">—</div></div>
+        </div>
+        <div class="verdict info">
+          球心法线正对镜头，光源斜上方时 <strong>N·L</strong> 决定明暗分界，
+          而 <strong>R·V</strong> 的幂次决定那块亮斑收得多紧。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：深度缓冲
+     ================================================================== -->
+<section class="view" id="view-depth">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>两个三角形</div>
+        <div class="card-body">
+          <div class="field">
+            <label>绘制顺序</label>
+            <select id="depthOrder">
+              <option value="far-first">先远后近（A → B）</option>
+              <option value="near-first">先近后远（B → A）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>前面三角形的深度 <span class="val" id="zNearVal">0.30</span></label>
+            <input type="range" id="zNear" min="0" max="100" value="30">
+          </div>
+          <div class="field">
+            <label>后面三角形的深度 <span class="val" id="zFarVal">0.80</span></label>
+            <input type="range" id="zFar" min="0" max="100" value="80">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>显示模式</div>
+        <div class="card-body">
+          <div class="field">
+            <select id="depthView">
+              <option value="color">颜色缓冲</option>
+              <option value="depth">深度缓冲（伪彩色）</option>
+              <option value="both">左右并排对照</option>
+            </select>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnDepthRun">重新绘制</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>帧缓冲
+          <span class="hint" id="depthHint">Z-buffer 逐像素测试</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="depthCanvas" class="pixel-canvas" width="960" height="420"></canvas>
+        </div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#f59e0b"></span>三角形 A（远）</div>
+          <div class="item"><span class="sw" style="background:#52adeb"></span>三角形 B（近）</div>
+          <div class="item"><span class="sw" style="background:#1f2937"></span>深度值越大越暗</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>深度测试统计</div>
+        <div class="stats">
+          <div class="stat"><div class="k">A 通过</div><div class="v small" id="stPassA">0</div></div>
+          <div class="stat"><div class="k">B 通过</div><div class="v small ok" id="stPassB">0</div></div>
+          <div class="stat"><div class="k">B 被遮挡</div><div class="v small danger" id="stFailB">0</div></div>
+          <div class="stat"><div class="k">重叠区域</div><div class="v small" id="stOverlap">0</div></div>
+        </div>
+        <div class="verdict ok" id="depthVerdict">
+          Z-buffer 的好处是<strong>完全不在乎绘制顺序</strong>：无论先画远还是先画近，只要深度测试开着，结果都一样。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图五：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="doc">
+    <h2>一、这个项目在做什么</h2>
+    <p>
+      前七个可视化项目讲的都是「抽象逻辑怎么流动」。图形学不一样，它讲的是
+      <strong>一个几何体怎么变成屏幕上的像素</strong>。这条链路上有四个绕不开的关卡，
+      本项目一关一页：
+    </p>
+    <table class="tbl">
+      <tbody>
+        <tr><td>光栅化</td><td>三角形是连续的，像素是格子的。哪些格子该涂、涂多深？</td></tr>
+        <tr><td>曲线细分</td><td>屏幕只会画直线段，曲线怎么变成足够多的小线段？</td></tr>
+        <tr><td>光照模型</td><td>同一个颜色，为什么有的地方亮、有的地方暗、有的地方反光？</td></tr>
+        <tr><td>深度缓冲</td><td>三个物体互相遮挡时，最后该看见谁？</td></tr>
+      </tbody>
+    </table>
+
+    <h2>二、光栅化：边函数与左上规则</h2>
+    <p>
+      判断一个点是否在三角形内，最直觉的方法是「逐条边求交」，但那需要除法，也要处理一堆退化情况。
+      现代 GPU 用的是<strong>边函数</strong>：对三角形三条有向边各算一个值，三个值同号即在内部。
+    </p>
+    <pre><code>edge(a, b, p) = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)</code></pre>
+    <p>
+      它的几何意义是三角形 (a, b, p) 的<strong>有向面积的两倍</strong>。没有除法、没有分支，
+      对退化三角形（三点共线）也算得出确定结果 —— 面积为 0，自然一个像素都不涂。
+    </p>
+    <h3>为什么需要左上规则</h3>
+    <p>
+      两个三角形共享一条边时，如果像素中心恰好落在这条边上，两边都会判定「在里面」，
+      于是这个像素被画两次。不透明时看不出问题，但半透明混合时就会显出一条深色接缝。
+    </p>
+    <p>
+      左上规则的做法是：<strong>边上的像素只归「填充侧」的那个三角形</strong>。
+      本项目开关里的「左上规则」就是关掉这个判断，可以直接看到接缝怎么冒出来。
+    </p>
+
+    <h2>三、抗锯齿：多重采样在做什么</h2>
+    <p>
+      一个像素要么全涂、要么不涂，边缘就只能是阶梯。多重采样（MSAA）把一个像素拆成若干子采样点，
+      按「命中了几个」算出覆盖率，再和背景做线性混合：
+    </p>
+    <pre><code>color = bg + (fg - bg) * coverage</code></pre>
+    <p>
+      本项目里把采样密度从 1× 调到 4×（16 个子采样点），边缘的台阶会肉眼可见地化开。
+      统计面板里的「覆盖面积和」也应更接近三角形的真实面积 —— 这是正确性的量化证据。
+    </p>
+
+    <h2>四、贝塞尔：de Casteljau 为什么优雅</h2>
+    <p>
+      给定 n+1 个控制点，取相邻两点连线的 t 处插值，得到 n 个新点；再对新点重复同样的操作，
+      直到只剩一个点。那个点就在曲线上。
+    </p>
+    <p>
+      整个过程只有<strong>线性插值</strong>，没有乘方、没有阶乘、没有伯恩斯坦基函数。
+      但它和代数形式 <em>B(t) = Σ C(n,i)·tⁱ·(1-t)ⁿ⁻ⁱ·Pᵢ</em> 算出来的结果完全一致 ——
+      本项目把两者并排显示，数值差始终是 0。
+    </p>
+    <h3>扁平化：屏幕只认直线</h3>
+    <p>
+      屏幕画不出真正的曲线。工程做法是递归细分，直到「控制点到弦的最大距离」小于阈值
+      （比如 0.25 像素），就用弦代替这一小段。这个策略在 Skia、Cairo 里都是这么做的。
+    </p>
+    <p>
+      把容差调大，线段数会骤减，曲线开始出现折角；调小，线段数上升但肉眼已无差别。
+      那个拐点就是「够用」的位置。
+    </p>
+
+    <h2>五、光照：三个分量的物理含义</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>环境光 ambient</td><td>假装四面八方都有微弱的光，让背光面不至于全黑</td></tr>
+        <tr><td>漫反射 diffuse</td><td>Lambert 余弦定律：<code>max(0, N·L)</code>，与视角无关</td></tr>
+        <tr><td>镜面高光 specular</td><td><code>(R·V)^n</code>，n 越大亮斑越紧，金属感越强</td></tr>
+      </tbody>
+    </table>
+    <h3>Phong 与 Blinn-Phong</h3>
+    <p>
+      Phong 算反射向量 R，再和视线 V 求夹角；Blinn-Phong 改成算半程向量
+      <code>H = normalize(L + V)</code>，用 <code>N·H</code> 代替 <code>R·V</code>。
+      少算一次反射，且在掠射角下高光形状更自然。切换模型时观察亮斑边缘的形状变化。
+    </p>
+
+    <h2>六、深度缓冲：一句话解决遮挡</h2>
+    <p>
+      每个像素存一个「目前最近的深度」。新像素来了就和它比：
+      更近就覆盖并更新，更远就丢弃。就这么简单。
+    </p>
+    <pre><code>if (z &lt; depth[i]) { depth[i] = z; color[i] = c; }</code></pre>
+    <p>
+      把绘制顺序切换成「先近后远」，统计里的「B 被遮挡」会大幅上升 ——
+      但最终画面完全一致。这就是 Z-buffer 相对画家算法的本质优势：
+      <strong>不依赖绘制顺序</strong>。
+    </p>
+
+    <h2>七、操作速查</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>开始 / 单步</td><td>光栅化页逐像素推进，适合对着讲边函数怎么判</td></tr>
+        <tr><td>直接填满</td><td>跳过动画，立刻看到完整光栅化结果</td></tr>
+        <tr><td>拖动控制点</td><td>贝塞尔页可直接拖，曲线与扁平化结果实时更新</td></tr>
+        <tr><td>切换分量开关</td><td>光照页可单独关闭环境光/漫反射/高光，看清各自贡献</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<!-- ==================== 脚本 ==================== -->
+<script src="js/algorithms/raster.js"></script>
+<script src="js/algorithms/bezier.js"></script>
+<script src="js/algorithms/light.js"></script>
+<script src="js/raster-page.js"></script>
+<script src="js/bezier-page.js"></script>
+<script src="js/light-page.js"></script>
+<script src="js/depth-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

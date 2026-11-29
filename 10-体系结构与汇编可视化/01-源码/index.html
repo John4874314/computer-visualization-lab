@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>体系结构与汇编可视化</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<!-- ==================== 顶栏 ==================== -->
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">IS</span>
+    <span>体系结构与汇编可视化</span>
+    <span class="sub">指令编码 · 栈帧 · 分支预测 · 乱序执行</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="encode">指令编码</button>
+    <button class="tab" data-view="stack">栈帧与调用</button>
+    <button class="tab" data-view="branch">分支预测</button>
+    <button class="tab" data-view="ooo">乱序执行</button>
+    <button class="tab" data-view="run">程序运行</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：指令编码
+     ================================================================== -->
+<section class="view active" id="view-encode">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>选一条指令</div>
+        <div class="card-body">
+          <div class="field">
+            <label>预设</label>
+            <select id="encPreset"></select>
+          </div>
+          <div class="field">
+            <label>助记符</label>
+            <select id="encOp"></select>
+          </div>
+          <div class="field">
+            <label>格式 <span class="val" id="encType">R</span></label>
+            <div style="font-size:12px;color:var(--text-dim);line-height:1.55" id="encDesc"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>操作数</div>
+        <div class="card-body" id="argsBox"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>寄存器速查</div>
+        <div class="tbl-wrap" style="max-height:230px;overflow-y:auto">
+          <table class="tbl">
+            <thead><tr><th>编号</th><th>名称</th><th>用途</th></tr></thead>
+            <tbody id="regBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>32 位机器码
+          <span class="hint" id="encHex">—</span>
+        </div>
+        <div class="bits-wrap" id="bitsBox"></div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#0f766e"></span>op 操作码</div>
+          <div class="item"><span class="sw" style="background:#0284c7"></span>寄存器字段</div>
+          <div class="item"><span class="sw" style="background:#a16207"></span>立即数 / 目标</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>字段拆解</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>字段</th><th class="num">位宽</th><th class="num">值</th><th>二进制</th><th>含义</th></tr></thead>
+            <tbody id="fieldsBody"></tbody>
+          </table>
+        </div>
+        <div class="verdict info" id="encVerdict">
+          三种格式的差别只在**位怎么切**：R 型靠 funct 区分操作，I 型把最后 16 位当立即数，J 型用 26 位直接给地址。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>五段流水线里它做什么
+          <span class="hint" id="stageHint">—</span>
+        </div>
+        <div class="stage-row" id="stageRow"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：栈帧与调用
+     ================================================================== -->
+<section class="view" id="view-stack">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>参数</div>
+        <div class="card-body">
+          <div class="field">
+            <label>局部变量大小 <span class="val" id="frameVal">32 字节</span></label>
+            <input type="range" id="frameRange" min="8" max="64" step="4" value="32">
+          </div>
+          <div class="field">
+            <label>栈上参数个数 <span class="val" id="argVal">2</span></label>
+            <input type="range" id="argRange" min="0" max="4" value="2">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnStackRun">播放调用过程</button>
+            <button class="btn" id="btnStackStep">单步</button>
+          </div>
+          <div class="btn-row" style="margin-top:8px">
+            <button class="btn" id="btnStackReset">回到第一步</button>
+          </div>
+          <div class="progress"><div class="bar" id="stackProgress"></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>当前状态</div>
+        <div class="stats" style="grid-template-columns:1fr 1fr">
+          <div class="stat"><div class="k">$sp</div><div class="v small" id="stSP">—</div></div>
+          <div class="stat"><div class="k">$fp</div><div class="v small" id="stFP">—</div></div>
+          <div class="stat"><div class="k">$ra</div><div class="v small" id="stRA">—</div></div>
+          <div class="stat"><div class="k">栈用量</div><div class="v small" id="stUsed">—</div></div>
+        </div>
+        <div class="verdict info" id="stackNote">点「播放」看一次完整函数调用。</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>栈内存
+          <span class="hint" id="stackHint">高地址在上</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="stackCanvas" width="960" height="460"></canvas>
+        </div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#0f766e"></span>返回地址 $ra</div>
+          <div class="item"><span class="sw" style="background:#0284c7"></span>旧帧指针 $fp</div>
+          <div class="item"><span class="sw" style="background:#a16207"></span>局部变量</div>
+          <div class="item"><span class="sw" style="background:#be123c"></span>参数</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>调用时序</div>
+        <div class="tbl-wrap" style="max-height:300px;overflow-y:auto">
+          <table class="tbl">
+            <thead><tr><th>步骤</th><th>$sp</th><th>变化</th></tr></thead>
+            <tbody id="stackSteps"></tbody>
+          </table>
+        </div>
+        <div class="verdict ok" id="stackVerdict">
+          调用结束后 <strong>$sp 回到调用前的值</strong> —— 栈上不留任何痕迹。这就是「栈分配是 O(1)」的原因。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：分支预测
+     ================================================================== -->
+<section class="view" id="view-branch">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>分支序列</div>
+        <div class="card-body">
+          <div class="field">
+            <label>模式</label>
+            <select id="patternSel"></select>
+          </div>
+          <div class="field">
+            <label>初始状态 <span class="val" id="initVal">弱不跳转</span></label>
+            <input type="range" id="initRange" min="0" max="3" value="1">
+          </div>
+          <label class="switch">
+            <span>标出预测错误的位</span>
+            <input type="checkbox" id="markMiss" checked>
+            <span class="track"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>预测代价</div>
+        <div class="card-body">
+          <div class="field">
+            <label>流水线深度 <span class="val" id="depthVal">20</span></label>
+            <input type="range" id="depthRange" min="5" max="40" value="20">
+          </div>
+          <div class="field">
+            <label>分支指令占比 <span class="val" id="ratioVal">20%</span></label>
+            <input type="range" id="ratioRange" min="5" max="50" value="20">
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="k">预测准确率</div><div class="v small" id="stAcc">—</div></div>
+          <div class="stat"><div class="k">每千条浪费</div><div class="v small danger" id="stPenalty">—</div></div>
+          <div class="stat"><div class="k">实际 CPI</div><div class="v small" id="stCPI">—</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>2 bit 状态机</div>
+        <div class="canvas-wrap">
+          <canvas id="fsmCanvas" width="420" height="260"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>逐条预测结果
+          <span class="hint" id="branchHint">—</span>
+        </div>
+        <div class="bits-wrap" id="branchBits" style="padding:14px"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>策略对比</div>
+        <div class="canvas-wrap">
+          <canvas id="strategyCanvas" width="960" height="280"></canvas>
+        </div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#0f766e"></span>动态 2 bit</div>
+          <div class="item"><span class="sw" style="background:#0284c7"></span>静态策略</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>代价曲线</div>
+        <div class="canvas-wrap">
+          <canvas id="costCanvas" width="960" height="280"></canvas>
+        </div>
+        <div class="verdict warn" id="branchVerdict">
+          流水线越深，一次预测错误的代价越大 —— 这也是为什么现代 CPU 愿意花大量晶体管在预测器上。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：乱序执行
+     ================================================================== -->
+<section class="view" id="view-ooo">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>程序</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>#</th><th>指令</th><th>延迟</th><th>说明</th></tr></thead>
+            <tbody id="oooProgBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>数据冒险对比</div>
+        <div class="card-body" id="hazardBox">
+          <div style="font-size:12px;color:var(--text-mute)">选择处理方式对比周期数。</div>
+        </div>
+        <div class="btn-row" style="padding:0 14px 14px">
+          <button class="btn sm" id="btnHzStall">不转发</button>
+          <button class="btn sm" id="btnHzForward">转发</button>
+          <button class="btn sm primary" id="btnHzReorder">重排序</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>存储层次延迟</div>
+        <div class="tbl-wrap" style="max-height:260px;overflow-y:auto">
+          <table class="tbl">
+            <thead><tr><th>层级</th><th class="num">周期</th><th>直观感受</th></tr></thead>
+            <tbody id="memBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>时序对比
+          <span class="hint" id="oooHint">—</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="oooCanvas" width="960" height="380"></canvas>
+        </div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#0f766e"></span>顺序执行</div>
+          <div class="item"><span class="sw" style="background:#0284c7"></span>乱序执行</div>
+          <div class="item"><span class="sw" style="background:#be123c"></span>等依赖</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>收益</div>
+        <div class="stats">
+          <div class="stat"><div class="k">顺序周期</div><div class="v small" id="stInOrder">—</div></div>
+          <div class="stat"><div class="k">乱序周期</div><div class="v small ok" id="stOoO">—</div></div>
+          <div class="stat"><div class="k">节省</div><div class="v small" id="stSaved">—</div></div>
+          <div class="stat"><div class="k">加速比</div><div class="v small ok" id="stSpeedup">—</div></div>
+        </div>
+        <div class="verdict info" id="oooVerdict">
+          乱序执行的本质是<strong>把等待时间填满</strong>：sub 不用等 mul，可以直接插进空档。
+          但提交仍要按程序序，保证外部看到的语义不变。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图五：程序运行
+     ================================================================== -->
+<section class="view" id="view-run">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>选程序</div>
+        <div class="card-body">
+          <div class="field">
+            <select id="progSel">
+              <option value="sum">数组求和（循环）</option>
+              <option value="max">找最大值（分支）</option>
+              <option value="fact">递归阶乘（栈帧）</option>
+            </select>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnProgRun">播放</button>
+            <button class="btn" id="btnProgStep">单步</button>
+          </div>
+          <div class="btn-row" style="margin-top:8px">
+            <button class="btn" id="btnProgReset">重置</button>
+          </div>
+          <div class="progress"><div class="bar" id="progProgress"></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>循环展开收益</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>展开</th><th class="num">指令</th><th class="num">分支</th></tr></thead>
+            <tbody id="unrollBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>汇编源码
+          <span class="hint" id="progHint">—</span>
+        </div>
+        <div class="asm-wrap" id="asmBox"></div>
+      </div>
+
+      <div class="card" id="regCard">
+        <div class="card-head"><span class="dot"></span>寄存器</div>
+        <div class="reg-grid" id="regBox"></div>
+        <div class="verdict info" id="progNote">点「单步」看每条指令对寄存器的改动。</div>
+      </div>
+
+      <div class="card" id="stackSimCard" style="display:none">
+        <div class="card-head"><span class="dot"></span>递归栈帧</div>
+        <div class="tbl-wrap" style="max-height:320px;overflow-y:auto">
+          <table class="tbl">
+            <thead><tr><th>阶段</th><th class="num">深度</th><th class="num">n</th><th>说明</th></tr></thead>
+            <tbody id="recursionBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图六：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="doc">
+    <h2>一、和项目四的分工</h2>
+    <p>
+      项目四（计算机组成原理）讲的是<strong>电路层面</strong>：数据怎么在通路里流动、
+      Cache 怎么映射、IEEE 754 怎么表示。这个项目讲的是<strong>软件和硬件的交界</strong>：
+      一行汇编怎么变成 32 个 bit、函数调用怎么用栈、CPU 怎么猜下一条分支。
+    </p>
+    <table class="tbl">
+      <tbody>
+        <tr><td>项目四</td><td>五段流水线的时空图、Cache 三种映射、定点乘除、浮点表示</td></tr>
+        <tr><td>本项目</td><td>指令编码、栈帧、分支预测、乱序执行、汇编程序运行</td></tr>
+      </tbody>
+    </table>
+    <div class="tip">
+      两个项目都用 MIPS 指令集，但视角完全不同。项目四问「这条指令在哪个周期完成」，
+      本项目问「这条指令的 32 个 bit 分别是什么意思」。
+    </div>
+
+    <h2>二、指令编码：32 个 bit 怎么切</h2>
+    <p>MIPS 有三种指令格式，差别只在位怎么分配：</p>
+    <pre><code>R 型: op(6) | rs(5) | rt(5) | rd(5) | shamt(5) | funct(6)
+I 型: op(6) | rs(5) | rt(5) | imm(16)
+J 型: op(6) | target(26)</code></pre>
+    <p>
+      <strong>R 型</strong>的 op 固定为 0，靠最后 6 位的 funct 区分加、减、与、或。
+      为什么这样设计？因为算术逻辑指令太多，6 位 op 不够分，所以开了一个「二级操作码」。
+    </p>
+    <p>
+      <strong>I 型</strong>把最后 16 位留给立即数，所以立即数范围是 −32768 到 32767。
+      这是一个真实的约束：想加一个更大的常数，得用 <code>lui</code> + <code>ori</code> 两条指令拼。
+    </p>
+    <p>
+      <strong>J 型</strong>只有 26 位地址，因为指令地址总是 4 的倍数，最低两位永远是 0，不必存。
+      剩下 4 位来自当前 PC 的高位，所以跳转范围是 256 MB。
+    </p>
+
+    <h3>一个容易搞错的地方</h3>
+    <p>
+      I 型指令的操作数顺序<strong>不统一</strong>：
+    </p>
+    <table class="tbl">
+      <tbody>
+        <tr><td>addi rt, rs, imm</td><td>目标在前，基址在后</td></tr>
+        <tr><td>lw / sw rt, imm(rs)</td><td>同上</td></tr>
+        <tr><td>beq rs, rt, offset</td><td>两个源并列，没有「目标」</td></tr>
+      </tbody>
+    </table>
+    <p>
+      本项目的编码器在这里踩过坑：第一版对 beq 用了和 addi 一样的解析，
+      导致 rs 与 rt 颠倒 —— <code>beq $t0,$t1,4</code> 编成了 0x11280004 而不是 0x11090004。
+      是拿标准编码表对账才发现的。
+    </p>
+
+    <h2>三、栈帧：函数调用怎么在内存里活着</h2>
+    <p>一次调用的完整过程：</p>
+    <pre><code>call:      $ra = 返回地址
+prologue:  push $ra       ← 不存的话被调用者再调用别人会覆盖它
+           push $fp       ← 保存 caller 的帧基址
+           $fp = $sp      ← 建立自己的帧
+           $sp -= 局部大小
+body:      局部变量在 $fp 下方，参数在 $fp 上方
+epilogue:  $sp = $fp      ← 一次性丢弃整个局部区
+           pop $fp
+           pop $ra
+ret:       跳回 $ra</code></pre>
+    <p>
+      关键点：<strong>局部变量区是「一次性分配、一次性释放」的</strong>。
+      <code>$sp = $fp</code> 这一句就把整块空间还回去了，不需要逐个 free。
+      这是栈分配 O(1) 的原因，也是它比堆快得多的原因。
+    </p>
+    <p>
+      另一个关键点：<strong>$ra 必须压栈</strong>。因为 $ra 只有一个，
+      如果函数 A 调用 B、B 又调用 C，B 的 $ra 会被 C 覆盖 —— 除非 B 提前存起来。
+      这就是「递归必须用栈」的根本原因。
+    </p>
+
+    <h2>四、分支预测：为什么要猜</h2>
+    <p>
+      五段流水线每周期取一条指令。但遇到分支时，<strong>下一条指令的地址取决于分支结果</strong>，
+      而这个结果要到 EX 段才算出来。如果等到那时再取指，流水线就空了好几拍。
+    </p>
+    <p>所以 CPU 选择「猜」：</p>
+    <ul>
+      <li>猜对了：流水线照常跑，零代价</li>
+      <li>猜错了：清空所有在飞的指令，重新取指，浪费 (深度−1) 个周期</li>
+    </ul>
+
+    <h3>2 bit 预测器为什么比 1 bit 好</h3>
+    <p>
+      1 bit 预测器只记「上次跳没跳」。遇到 <code>TNTNTNTN</code> 这种严格交替，
+      它每次都猜反 —— 准确率 0%。本项目实测确认了这一点。
+    </p>
+    <p>
+      2 bit 有四个状态：强跳 / 弱跳 / 弱不跳 / 强不跳。
+      跳转要连续错两次才会翻面，所以有「滞后性」。
+      对循环末尾那一次跳出，2 bit 不会立刻改变主意识 —— 下一次进循环仍然预测对。
+    </p>
+
+    <h3>代价的量化</h3>
+    <pre><code>每千条指令浪费周期 = 错误率 × (深度−1) × 分支占比 × 1000</code></pre>
+    <p>
+      深度 20、准确率 95%、分支占比 20% 时：<code>0.05 × 19 × 0.2 × 1000 = 190</code> 周期/千条，
+      CPI 从 1.0 涨到 1.19。
+    </p>
+    <p>
+      把准确率提到 99%，代价降到 38 周期/千条。这就是为什么现代 CPU
+      愿意用几千个表项 + 复杂历史记录来换那 4 个百分点。
+    </p>
+
+    <h2>五、乱序执行：把等待填满</h2>
+    <p>
+      看这段代码：
+    </p>
+    <pre><code>mul  f0, f2, f4    ← 4 周期
+add  f1, f0, f6    ← 依赖 f0，必须等
+sub  f8, f10, f12  ← 与上面无关
+div  f9, f8, f14   ← 依赖 f8
+add  f11, f9, f16  ← 依赖 f9</code></pre>
+    <p>
+      顺序执行时，<code>sub</code> 明明不依赖 <code>mul</code>，却要排在 <code>add</code> 后面等 4 个周期。
+      乱序执行把它提前，填进 <code>mul</code> 的空档里。
+    </p>
+    <p>三条规则：</p>
+    <ol>
+      <li><strong>顺序发射</strong>：还是按程序序进入流水线</li>
+      <li><strong>乱序执行</strong>：源操作数就绪就能跑，不必等前面的</li>
+      <li><strong>顺序提交</strong>：结果按原程序序写回，保证异常和中断的语义正确</li>
+    </ol>
+    <p>
+      第三条是为了「看起来像顺序执行」。如果允许乱序提交，一个中间指令抛异常时，
+      后面已经提交的结果无法撤回 —— 程序状态就坏了。
+    </p>
+
+    <h3>数据冒险的三种处理</h3>
+    <table class="tbl">
+      <tbody>
+        <tr><td>不转发</td><td>等下一条写完寄存器再读，插 2 个气泡</td></tr>
+        <tr><td>数据转发</td><td>ALU 结果直接从 EX 送到 EX，只多 1 周期</td></tr>
+        <tr><td>编译器重排序</td><td>把无关指令提前填满气泡，零代价</td></tr>
+      </tbody>
+    </table>
+    <p>
+      本项目的对比：10 周期 → 7 周期 → 5 周期。第三条最强，因为它不花硬件成本，
+      只是换个顺序 —— 这也是为什么编译器优化有时比硬件优化更划算。
+    </p>
+
+    <h2>六、存储层次：为什么 Cache 这么重要</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>寄存器</td><td>1 周期</td></tr>
+        <tr><td>L1 Cache</td><td>4 周期</td></tr>
+        <tr><td>L2 Cache</td><td>12 周期</td></tr>
+        <tr><td>L3 Cache</td><td>40 周期</td></tr>
+        <tr><td>主存 DRAM</td><td>200 周期</td></tr>
+        <tr><td>SSD</td><td>约 20 万周期</td></tr>
+      </tbody>
+    </table>
+    <p>
+      一次主存访问 = 200 条 ALU 指令的时间。如果缺失率是 5%、L2 命中率 80%，
+      平均访存代价（AMAT）约 6.6 周期 —— 已经比 L1 命中的 4 周期慢了 65%。
+    </p>
+    <p>
+      这组数字解释了一切：为什么要有 Cache、为什么顺序访问比随机访问快、
+      为什么「缓存友好」的代码能快一个数量级。
+    </p>
+
+    <h2>七、循环展开：编译器优化的第一课</h2>
+    <p>同一段循环，展开 4 次后：</p>
+    <pre><code>原始：每次迭代 条件1 + 加载1 + 加法1 + 指针1 + 计数1 + 跳回1 = 6 条
+展开：每组 4 次迭代合并成 4×4 + 4 = 20 条，分支只有 2 条</code></pre>
+    <p>
+      100 次迭代、展开 4 次：指令从 601 降到 520（87%），分支从 201 降到 52（26%）。
+    </p>
+    <p>
+      收益主要来自<strong>分支减少</strong>，不是指令减少。
+      因为分支少了，预测失败的绝对次数就少了 —— 这直接对应到周期数。
+    </p>
+
+    <h2>八、操作速查</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>换指令</td><td>编码页切助记符，看三种格式的位分配差异</td></tr>
+        <tr><td>改操作数</td><td>输入框改了实时重编码，先看十六进制再看字段表</td></tr>
+        <tr><td>播放调用</td><td>栈帧页看 $sp 一步步下移再回来</td></tr>
+        <tr><td>换分支模式</td><td>严交替 vs 循环，两种模式的准确率差得很多</td></tr>
+        <tr><td>拖流水线深度</td><td>看预测错误的代价怎么随深度线性增长</td></tr>
+        <tr><td>单步运行</td><td>程序页逐条看寄存器变化，循环和分支都跑得清</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<!-- ==================== 脚本 ==================== -->
+<script src="js/algorithms/isa.js"></script>
+<script src="js/algorithms/pipeline.js"></script>
+<script src="js/algorithms/exec.js"></script>
+<script src="js/encode-page.js"></script>
+<script src="js/stack-page.js"></script>
+<script src="js/branch-page.js"></script>
+<script src="js/ooo-page.js"></script>
+<script src="js/run-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

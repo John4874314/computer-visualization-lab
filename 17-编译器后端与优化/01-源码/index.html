@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>编译器后端与优化</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">CB</span>
+    <span>编译器后端与优化</span>
+    <span class="sub">SSA · 指令调度 · 优化遍</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="ssa">SSA 与支配</button>
+    <button class="tab" data-view="sched">指令调度</button>
+    <button class="tab" data-view="opt">优化遍</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：SSA 与支配
+     ================================================================== -->
+<section class="view active" id="view-ssa">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>选择控制流图</div>
+        <div class="card-body">
+          <div class="field">
+            <label>CFG</label>
+            <select id="cfgSelect">
+              <option value="0">if-else 汇合（菱形）</option>
+              <option value="1">循环（带回边）</option>
+            </select>
+          </div>
+          <div style="font-size:11px;color:var(--text-mute);margin-top:8px;line-height:1.6">
+            菱形结构演示「两条路径汇合」；循环结构演示「回边」——
+            后者是 phi 最容易插错的地方。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>支配关系</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>块</th><th>idom（直接支配者）</th><th class="num">被几个块支配</th></tr></thead>
+            <tbody id="domBody"></tbody>
+          </table>
+        </div>
+        <div class="verdict info" id="domVerdict">
+          idom 就是支配树上每个节点的父节点。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>支配边界 DF</div>
+        <div style="padding:10px 14px;overflow-x:auto" id="dfMatrix"></div>
+        <div class="verdict warn" id="dfVerdict">—</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>控制流图与 phi 节点
+          <span class="hint" id="cfgHint">—</span>
+        </div>
+        <div class="cfg-wrap" id="cfgGraph"></div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#f5f3ff;border:1px solid #6d28d9"></span>入口</div>
+          <div class="item"><span class="sw" style="background:#f0fdfa;border:1px solid #0f766e"></span>汇合点</div>
+          <div class="item"><span class="sw" style="background:#fffbeb;border:1px solid #d97706"></span>有 phi</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>插了哪些 phi
+          <span class="hint" id="phiCount">—</span>
+        </div>
+        <div id="phiList"></div>
+        <div class="verdict warn" id="phiVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>变量的定义点</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>变量</th><th>定义在哪些块</th><th>phi 插在哪</th></tr></thead>
+            <tbody id="varBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：指令调度
+     ================================================================== -->
+<section class="view" id="view-sched">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>两个程序</div>
+        <div class="card-body">
+          <div style="font-size:11.5px;line-height:1.7">
+            同样 <strong>4 条乘法</strong>、同样 <strong>4 条指令</strong>，
+            唯一的区别是<strong>依赖关系</strong>。
+          </div>
+          <div class="btn-row" style="margin-top:10px">
+            <button class="btn primary" id="btnResched">重新调度</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>发射宽度</div>
+        <div class="card-body">
+          <div class="field">
+            <label>每周期最多发射 <span class="val" id="widthVal">4</span> 条</label>
+            <input type="range" id="widthRange" min="0" max="3" step="1" value="2">
+          </div>
+          <div style="font-size:11px;color:var(--text-mute);margin-top:8px;line-height:1.6">
+            宽度受限于 CPU 的解码/发射能力。现代超标量一般是 4-6。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>核心对比</div>
+        <div class="bigcmp" id="schedCmp"></div>
+        <div class="verdict warn" id="schedVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>指令延迟表</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>指令</th><th class="num">延迟</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td class="txt">add / sub</td><td class="num">1</td><td class="txt">整数加减</td></tr>
+              <tr><td class="txt">mul</td><td class="num">3</td><td class="txt">整数乘法（流水线）</td></tr>
+              <tr><td class="txt">div</td><td class="num">12</td><td class="txt">整数除法，最贵</td></tr>
+              <tr><td class="txt">load</td><td class="num">4</td><td class="txt">L1 命中约 4 周期</td></tr>
+              <tr><td class="txt">const / copy</td><td class="num">1</td><td class="txt">发射本身要一个周期</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>链式依赖（慢）
+          <span class="hint" id="chainHint">—</span>
+        </div>
+        <div class="gantt-wrap" id="chainGantt"></div>
+        <div id="chainIns" style="border-top:1px solid var(--border)"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>独立指令（快）
+          <span class="hint" id="parHint">—</span>
+        </div>
+        <div class="gantt-wrap" id="parGantt"></div>
+        <div id="parIns" style="border-top:1px solid var(--border)"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>依赖边（链式）</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>从</th><th>到</th><th>类型</th><th>变量</th></tr></thead>
+            <tbody id="edgeBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：优化遍
+     ================================================================== -->
+<section class="view" id="view-opt">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>选择示例</div>
+        <div class="card-body">
+          <div class="field">
+            <label>优化遍</label>
+            <select id="optSelect">
+              <option value="fold">常量折叠</option>
+              <option value="dce">死代码消除</option>
+              <option value="licm">循环不变量外提</option>
+            </select>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnRunOpt">跑一遍</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>效果</div>
+        <div class="bigcmp" id="optCmp"></div>
+        <div class="verdict warn" id="optVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>优化遍的顺序</div>
+        <div class="card-body" style="font-size:11.5px;line-height:1.85">
+          <div style="margin-bottom:6px">真实编译器会<strong>反复跑</strong>这些遍，直到不动点：</div>
+          <div style="font-family:var(--mono);font-size:10.5px;color:var(--text-dim);line-height:1.9">
+            inline → 常量传播 → 死代码消除<br>
+            → 循环不变量外提 → 常量折叠<br>
+            → 再次死代码消除 → ……
+          </div>
+          <div style="margin-top:8px;font-size:11px;color:var(--text-mute)">
+            原因是它们互相创造机会：<br>
+            折叠产生常量 → 常量让分支可判 → 死分支被删 → 更多代码变成死代码。
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>优化前
+          <span class="hint" id="beforeCount">—</span>
+        </div>
+        <div id="beforeList" style="padding:4px 0"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>优化后
+          <span class="hint" id="afterCount">—</span>
+        </div>
+        <div id="afterList" style="padding:4px 0"></div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#f0fdf4;border:1px solid #16a34a"></span>被外提 / 被折叠</div>
+          <div class="item"><span class="sw" style="background:#fef2f2;border:1px solid #dc2626"></span>被删除</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="doc">
+    <h2>一、这个项目从哪里接上</h2>
+    <p>
+      项目六讲了「源码 → 词法 → 语法 → 四元式 → 寄存器分配」。
+      本项目只讲<strong>四元式之后</strong>的三件事：
+    </p>
+    <table class="tbl">
+      <thead><tr><th>模块</th><th>回答的问题</th></tr></thead>
+      <tbody>
+        <tr><td>SSA 与支配</td><td>怎么知道「哪个块的赋值可能影响哪个块」</td></tr>
+        <tr><td>指令调度</td><td>同样的指令，换个顺序能不能更快</td></tr>
+        <tr><td>优化遍</td><td>哪些代码可以直接不算、不写、不重复算</td></tr>
+      </tbody>
+    </table>
+
+    <h2>二、支配关系：SSA 的地基</h2>
+
+    <h3>定义</h3>
+    <p>
+      块 <code>d</code> <strong>支配</strong>块 <code>n</code>，意思是：
+      从入口到 <code>n</code> 的<strong>每一条</strong>路径都经过 <code>d</code>。
+    </p>
+    <p>
+      <strong>直接支配者</strong>（idom）就是「最近的严格支配者」。
+      把所有 idom 连起来，就得到<strong>支配树</strong>。
+    </p>
+
+    <h3>计算：一趟趟迭代</h3>
+    <pre><code>idom[entry] = entry
+重复直到不变：
+  对每个块 b（入口除外）：
+    idom[b] = 所有前驱的「最近公共支配者」</code></pre>
+    <p>
+      关键在于「最近公共支配者」怎么求 ——
+      本项目用 RPO（逆后序）编号，编号大的一方向根爬，两者相遇即是答案。
+    </p>
+
+    <div class="tip">
+      <strong>这一步我踩了一个坑。</strong>
+      第一版把比较方向写成了「编号小的一方向上爬」。
+      入口的 RPO 是 0、<code>idom[entry] = entry</code>，
+      于是 b 被一路推到入口后就<strong>永远卡在那里</strong>，整个程序死循环。
+      方向写反了不是算错结果，而是<strong>永远算不出来</strong>。
+    </div>
+
+    <h2>三、支配边界与 phi 节点</h2>
+
+    <h3>为什么要 phi</h3>
+    <pre><code>entry:  x = 1
+then:   x = x + 1
+else:   x = x * 2
+join:   ... 用 x ...</code></pre>
+    <p>
+      走到 join 时，x 有两个可能的值。要写成 SSA（每个变量只赋值一次），
+      就必须在 join 处「选一个」：
+    </p>
+    <pre><code>join:  x3 = phi(x1 from then, x2 from else)</code></pre>
+    <p>
+      phi 的含义是「<strong>按来的路径选值</strong>」，它不是普通指令，
+      只在控制流汇合点存在。
+    </p>
+
+    <h3>插在哪：支配边界</h3>
+    <p>
+      支配边界 DF(n) 的定义是：
+      「n 支配了某个块 b，但 b 的某个前驱不被 n 支配」的那些 b。
+    </p>
+    <p>
+      直观地说：<strong>控制流在这里分叉又汇合，n 的赋值可能到达不了所有路径</strong>，
+      所以需要 phi 来统一。
+    </p>
+
+    <h3>本项目实测</h3>
+    <table class="tbl">
+      <thead><tr><th>CFG</th><th>支配边界</th><th>phi 位置</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>if-else 汇合</td>
+          <td>DF(then)=[join]<br>DF(else)=[join]</td>
+          <td>join: phi(x)</td>
+        </tr>
+        <tr>
+          <td>循环（回边）</td>
+          <td>DF(body)=[loop]<br>DF(loop)=[loop]</td>
+          <td>loop: phi(i)</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      <strong>循环那行值得看</strong>：DF(loop) 包含 loop 自己 ——
+      因为回到 loop 的路径是从 body 来的，而 body 不被 loop 的 idom 支配。
+      这就是「回边」在支配边界上的表现，也是 phi 最容易漏掉的地方。
+    </p>
+
+    <h2>四、指令调度：同样 4 条乘法，差 4 倍</h2>
+
+    <h3>两段代码</h3>
+    <pre><code>// 链式：t2 要等 t1 算完
+t1 = a * x
+t2 = t1 * x
+t3 = t2 * x
+t4 = t3 * x
+
+// 独立：互不依赖
+t1 = a * x
+t2 = b * x
+t3 = c * x
+t4 = d * x</code></pre>
+    <p>
+      指令条数完全一样，都是 4 条乘法。乘法延迟是 <strong>3 周期</strong>。
+    </p>
+
+    <h3>本项目实测</h3>
+    <table class="tbl">
+      <thead><tr><th>写法</th><th class="num">关键路径</th><th class="num">总周期</th></tr></thead>
+      <tbody>
+        <tr><td>链式</td><td>12</td><td><strong>12</strong></td></tr>
+        <tr><td>独立</td><td>12</td><td><strong>3</strong></td></tr>
+      </tbody>
+    </table>
+    <p>
+      <strong>4 倍差距</strong>。发射宽度设成 4，链式依然是 12 周期 ——
+      宽度只能让「同时可发的」指令并行，对串行依赖毫无帮助。
+    </p>
+
+    <div class="tip">
+      <strong>这里也有一个真 bug。</strong>
+      第一版调度器在「<strong>发射</strong>」时就递减依赖计数，而不是等「<strong>完成</strong>」。
+      结果乘法被当成立刻可用，12 周期的链被压成了 3 周期 ——
+      而且看起来还挺「合理」，因为它刚好等于发射宽度。
+      改对之后 12 vs 3 的对比才成立。
+    </div>
+
+    <h3>关键路径决定下界</h3>
+    <p>
+      无论 CPU 有多宽，程序都不可能快过<strong>最长依赖链</strong>。
+      链式的关键路径是 12，所以 12 就是下界，任何调度都超不过它。
+    </p>
+    <p>
+      这也解释了为什么<strong>改算法结构</strong>（比如把 Horner 改成 Estrin）
+      比调指令顺序更有效 —— 前者缩短依赖链，后者只是在既定链上找并行。
+    </p>
+
+    <h2>五、优化遍</h2>
+
+    <h3>常量折叠</h3>
+    <pre><code>a = 2
+b = 3
+c = a + b    →  c = 5
+d = c * b    →  d = 15</code></pre>
+    <p>
+      本项目实测：4 条指令里折叠掉 <strong>2 条</strong>，
+      而且折叠会<strong>传播</strong> —— c 折叠成 5 之后，d 才能折叠成 15。
+    </p>
+
+    <h3>死代码消除</h3>
+    <p>
+      从输出指令反向扫，标记所有被读到的定义。
+      没被标记的、又没有副作用的，全部删除。
+    </p>
+    <p>
+      关键是<strong>链式删除</strong>：删掉 <code>b = a + 1</code> 之后，
+      <code>a</code> 如果没人用了也要删。所以要一直扫到不动点。
+    </p>
+    <p>
+      本项目实测：3 条指令的链式死代码，删掉 <strong>2 条</strong>，只剩 ret。
+    </p>
+
+    <h3>循环不变量外提（LICM）</h3>
+    <pre><code>for (i = 0; i &lt; n; i++)
+    inv = c1 * c2;      ← 每次都一样，提到循环外
+    t = inv * i;</code></pre>
+    <p>
+      判断条件：<strong>所有源都不在循环里定义</strong>。
+    </p>
+    <p>
+      而且它也是<strong>连锁</strong>的：提走 inv 之后，
+      只依赖 inv 的指令也变成不变量。本项目实测了一个 2 条连锁外提的例子。
+    </p>
+
+    <div class="tip">
+      <strong>最容易写错的地方</strong>：如果循环体里没有「定义 i」的那条指令，
+      i 就会被当成循环外变量，于是依赖 i 的指令被误判成不变量。
+      我第一版测试用例就是这么写错的 —— 断言「依赖循环变量的没被提」直接失败。
+    </div>
+
+    <h2>六、这个项目和现有项目的关系</h2>
+    <table class="tbl">
+      <thead><tr><th>项目</th><th>讲的是</th></tr></thead>
+      <tbody>
+        <tr><td>06 编译原理</td><td>词法、语法、四元式、寄存器分配</td></tr>
+        <tr><td><strong>17 编译器后端</strong></td><td><strong>SSA、指令调度、优化遍</strong></td></tr>
+        <tr><td>10 体系结构与汇编</td><td>乱序执行、流水线、分支预测</td></tr>
+        <tr><td>16 缓存层级</td><td>访存延迟、缓存冲突</td></tr>
+      </tbody>
+    </table>
+    <p>
+      17 和 10 是一对：10 讲<strong>硬件</strong>怎么偷偷并行（乱序执行），
+      17 讲<strong>编译器</strong>怎么主动帮它并行（指令调度）。
+    </p>
+    <p>
+      真实处理器两者都有 —— 编译器排出好的顺序，硬件再乱序执行去填补空隙。
+    </p>
+    <p>
+      17 和 16 也是连着的：调度要考虑的延迟，很多来自缓存未命中；
+      指令调度的目标之一就是把 load 提前，让缓存有足够时间把数据取回来。
+    </p>
+
+    <h2>七、操作速查</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>看支配树</td><td>SSA 页选 if-else，看 idom 表</td></tr>
+        <tr><td>看 phi 插入</td><td>看 CFG 图上 join 节点的橙色 phi 框</td></tr>
+        <tr><td>看回边的 phi</td><td>SSA 页切到循环，看 loop 节点上的 phi</td></tr>
+        <tr><td>看调度差异</td><td>调度页，链式 12 周期 vs 独立 3 周期</td></tr>
+        <tr><td>看宽度无用</td><td>宽度拖到 4，链式仍是 12 周期</td></tr>
+        <tr><td>看常量折叠</td><td>优化页选常量折叠，看 a=2,b=3 → c=5 → d=15</td></tr>
+        <tr><td>看死代码</td><td>优化页选死代码消除，看删除的标红划线</td></tr>
+        <tr><td>看连锁外提</td><td>优化页选 LICM，看 2 条连锁</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<script src="js/algorithms/compiler.js"></script>
+<script src="js/ssa-page.js"></script>
+<script src="js/sched-page.js"></script>
+<script src="js/opt-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>计算机可视化实验室</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: #f5f7fa;
+    color: #1f2937;
+    display: flex; flex-direction: column;
+    align-items: center;
+    padding: 40px 24px 44px;
+  }
+  .head { text-align: center; margin-bottom: 34px; }
+  .head h1 {
+    font-size: 30px; margin: 0 0 10px;
+    letter-spacing: .5px;
+  }
+  .head h1 .accent {
+    background: linear-gradient(120deg, #4f6ef7, #06b6d4);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .head p { margin: 0; color: #5b6472; font-size: 14px; line-height: 1.7; }
+  .badges { margin-top: 14px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .badge {
+    font-size: 11.5px; padding: 3px 11px; border-radius: 20px;
+    background: #eef1fe; color: #3b56d4; font-weight: 600;
+  }
+  .badge.g { background: #d1fae5; color: #047857; }
+  .badge.o { background: #fef3c7; color: #92400e; }
+
+  /* 图鉴入口：一条横向引导，不抢卡片的戏 */
+  .gallery-link {
+    margin-top: 18px;
+    display: inline-flex; align-items: center; gap: 9px;
+    text-decoration: none;
+    background: #fff; border: 1px solid #e3e8ef; border-radius: 22px;
+    padding: 7px 8px 7px 16px;
+    box-shadow: 0 1px 3px rgba(16,24,40,.06);
+    transition: all .2s;
+  }
+  .gallery-link:hover {
+    border-color: #c8d2fb; box-shadow: 0 6px 18px rgba(16,24,40,.1);
+    transform: translateY(-1px);
+  }
+  .gallery-link .t { font-size: 13px; font-weight: 600; color: #334155; }
+  .gallery-link .s { font-size: 12px; color: #5b6472; }
+  .gallery-link .arw {
+    width: 24px; height: 24px; border-radius: 50%;
+    background: linear-gradient(135deg, #4f6ef7, #06b6d4);
+    color: #fff; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; flex-shrink: 0;
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 22px;
+    width: 100%; max-width: 1080px;
+  }
+  /* 项目数不是 3 的整数倍时，最后一行会不满，看着像排版漏了。
+     这条规则曾经用来把「最后一张」推到中间列（十个项目时代）。
+
+     现在有 14 个项目：3 列 × 4 行满 12 张，第 5 行只剩 13、14 两张，
+     默认流式排列正好落在第 1、2 列 —— 这已经是「正常的收尾」，
+     不需要任何额外规则。所以整段清空，不再按类名硬推位置。
+
+     教训：按类名推网格位置的规则，一旦项目数变化就会错位。
+     之前指向 .card.ten，13 个项目时把第 10 张强行推到第 2 列，
+     把 10/11、12/13 各挤成一行。真的需要时用 :nth-last-child，
+     或者干脆接受「最后一行不满」—— 那本来就是正常的。 */
+  @media (max-width: 980px) {
+    .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 880px; }
+  }
+  @media (max-width: 720px) {
+    .cards { grid-template-columns: 1fr; }
+    body { padding: 28px 14px 36px; }
+    .head h1 { font-size: 25px; }
+    .head p { font-size: 13px; }
+    .card .pad { padding: 14px 18px 18px; }
+    .card h2 { font-size: 15.5px; }
+  }
+  a.card {
+    display: flex; flex-direction: column;
+    text-decoration: none; color: inherit;
+    background: #fff; border: 1px solid #e3e8ef; border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(16,24,40,.06), 0 1px 2px rgba(16,24,40,.04);
+    transition: all .22s;
+    position: relative;
+  }
+  a.card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    z-index: 2;
+  }
+  a.card.one::before { background: linear-gradient(90deg, #4f6ef7, #06b6d4); }
+  a.card.two::before { background: linear-gradient(90deg, #10b981, #84cc16); }
+  a.card.three::before { background: linear-gradient(90deg, #8b5cf6, #6366f1); }
+  a.card.four::before { background: linear-gradient(90deg, #f59e0b, #e11d48); }
+  a.card.five::before { background: linear-gradient(90deg, #0891b2, #22d3ee); }
+  a.card.six::before { background: linear-gradient(90deg, #7c3aed, #ec4899); }
+  a.card.seven::before { background: linear-gradient(90deg, #dc2626, #f97316); }
+  a.card.eight::before { background: linear-gradient(90deg, #3b56d4, #8b5cf6); }
+  a.card.nine::before { background: linear-gradient(90deg, #d97706, #c026d3); }
+  a.card.ten::before { background: linear-gradient(90deg, #0f766e, #0284c7); }
+  a.card.eleven::before { background: linear-gradient(90deg, #7c3aed, #b45309); }
+  a.card.twelve::before { background: linear-gradient(90deg, #1d4ed8, #15803d); }
+  a.card.thirteen::before { background: linear-gradient(90deg, #c2410c, #0f766e); }
+  a.card.fourteen::before { background: linear-gradient(90deg, #0e7490, #4338ca); }
+  a.card.fifteen::before { background: linear-gradient(90deg, #7c2d12, #334155); }
+  a.card.sixteen::before { background: linear-gradient(90deg, #0369a1, #a16207); }
+  a.card.seventeen::before { background: linear-gradient(90deg, #6d28d9, #0f766e); }
+  a.card.eighteen::before { background: linear-gradient(90deg, #be185d, #b45309); }
+  a.card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 28px rgba(16,24,40,.12);
+    border-color: #d5dbe4;
+  }
+  a.card:focus-visible { outline: 2px solid #4f6ef7; outline-offset: 3px; }
+
+  /* 卡片顶部的截图预览 */
+  .card .shot {
+    position: relative; aspect-ratio: 16 / 10;
+    background: #eef1f6; overflow: hidden;
+    border-bottom: 1px solid #eef1f6;
+  }
+  .card .shot img {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+    transition: transform .3s;
+  }
+  a.card:hover .shot img { transform: scale(1.035); }
+  .card .shot .cap {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    padding: 20px 12px 9px;
+    background: linear-gradient(to top, rgba(11,15,25,.78), rgba(11,15,25,0));
+    color: #fff; font-size: 11.5px; line-height: 1.4;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .card .shot .cnt {
+    position: absolute; top: 9px; right: 9px;
+    font-size: 11px; font-weight: 700; color: #fff;
+    padding: 2px 8px; border-radius: 20px;
+    background: rgba(17,24,39,.66);
+    backdrop-filter: blur(4px);
+  }
+
+  .card .pad { padding: 16px 22px 20px; display: flex; flex-direction: column; flex: 1; }
+
+  .card h2 { font-size: 16.5px; margin: 0 0 7px; line-height: 1.35; }
+  .card h2 .no { color: #5b6472; font-weight: 700; margin-right: 5px; }
+  .card .sub { font-size: 12.5px; color: #5b6472; margin-bottom: 13px; }
+  .card ul { margin: 0 0 14px; padding-left: 18px; font-size: 12.5px; color: #374151; line-height: 1.8; }
+  .card ul li::marker { color: #9aa4b2; }
+  .card .meta {
+    display: flex; gap: 8px; flex-wrap: wrap;
+    padding-top: 13px; border-top: 1px solid #eef1f6;
+    margin-top: auto;
+  }
+  .card .meta span {
+    font-size: 11.5px; color: #5b6472;
+    background: #f8fafc; border: 1px solid #e3e8ef;
+    padding: 2px 9px; border-radius: 5px;
+  }
+  .card .go {
+    margin-top: 13px; font-size: 13px; font-weight: 600;
+  }
+  a.card.one .go { color: #3b56d4; }
+  a.card.two .go { color: #047857; }
+  a.card.three .go { color: #6d28d9; }
+  a.card.four .go { color: #be123c; }
+  a.card.five .go { color: #0e7490; }
+  a.card.six .go { color: #6d28d9; }
+  a.card.seven .go { color: #b91c1c; }
+  a.card.eight .go { color: #3b56d4; }
+  a.card.nine .go { color: #a16207; }
+  a.card.ten .go { color: #0f766e; }
+  a.card.eleven .go { color: #5b21b6; }
+  a.card.twelve .go { color: #1d4ed8; }
+  a.card.thirteen .go { color: #c2410c; }
+  a.card.fourteen .go { color: #0e7490; }
+  a.card.fifteen .go { color: #7c2d12; }
+  a.card.sixteen .go { color: #0369a1; }
+  a.card.seventeen .go { color: #6d28d9; }
+  a.card.eighteen .go { color: #be185d; }
+
+  .foot {
+    margin-top: 34px; font-size: 12px; color: #5b6472;
+    text-align: center; line-height: 1.9;
+  }
+  .foot b { color: #374151; }
+  .foot a { color: #3b56d4; text-decoration: none; border-bottom: 1px solid #c8d2fb; }
+  .foot a:hover { border-bottom-color: #3b56d4; }
+</style>
+</head>
+<body>
+
+  <div class="head">
+    <h1>计算机<span class="accent">可视化实验室</span></h1>
+    <p>十八个计算机核心课程的交互式可视化项目 · 纯静态网页 · 双击即用<br>
+       数据结构与算法 → 操作系统 → 计算机网络 → 计算机组成原理 → 数据库系统原理 → 编译原理 → 机器学习 → 计算机图形学 → 密码学与编码 → 体系结构与汇编 → 内存布局 → 数字电路 → 分布式系统 → 可观测性 → 存储引擎 → 缓存层级 → 编译器后端 → 纹理采样</p>
+    <div class="badges">
+      <span class="badge">零依赖</span>
+      <span class="badge g">零网络</span>
+      <span class="badge o">离线可用</span>
+      <span class="badge">累计 4806 项测试通过</span>
+    </div>
+
+    <a class="gallery-link" href="截图图鉴.html">
+      <span class="t">截图图鉴</span>
+      <span class="s">313 张运行截图，一次看全</span>
+      <span class="arw">→</span>
+    </a>
+  </div>
+
+  <div class="cards">
+
+    <a class="card one" href="01-算法与数据结构可视化/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/01-003.jpg" alt="算法与数据结构可视化运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">10 张</span>
+        <div class="cap">A* 寻路 · 开表闭表实时对照</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">01</span>算法与数据结构可视化</h2>
+        <div class="sub">算法 · 数据结构 &nbsp;|&nbsp; 22 个算法</div>
+        <ul>
+          <li>9 种排序算法 + 赛跑对比</li>
+          <li>迷宫生成（3 种）与寻路（4 种）</li>
+          <li>图算法：最短路 / 最小生成树 / 拓扑排序</li>
+        </ul>
+        <div class="meta">
+          <span>150 项测试通过</span>
+          <span>含 A* 与 Dijkstra 对比</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+
+    <a class="card two" href="02-操作系统核心机制模拟/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/02-011.jpg" alt="操作系统核心机制模拟运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">10 张</span>
+        <div class="cap">CPU 调度完成 · 甘特图与等待时间</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">02</span>操作系统核心机制模拟</h2>
+        <div class="sub">操作系统 &nbsp;|&nbsp; 20 个算法</div>
+        <ul>
+          <li>CPU 调度 7 种 + 甘特图动画</li>
+          <li>动态分区分配与页面置换</li>
+          <li>银行家算法与资源分配图</li>
+        </ul>
+        <div class="meta">
+          <span>214 项测试通过</span>
+          <span>含 Belady 异常演示</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+
+    <a class="card three" href="03-计算机网络协议可视化/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/03-020.jpg" alt="计算机网络核心协议可视化运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">13 张</span>
+        <div class="cap">GBN 丢包 · 整窗重传的时序</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">03</span>计算机网络核心协议可视化</h2>
+        <div class="sub">计算机网络 &nbsp;|&nbsp; 8 个协议引擎</div>
+        <ul>
+          <li>可靠传输：停等 / GBN / SR 三协议对比</li>
+          <li>TCP 三次握手、四次挥手与 TIME_WAIT</li>
+          <li>拥塞控制曲线 + CSMA/CD 冲突退避</li>
+        </ul>
+        <div class="meta">
+          <span>328 项测试通过</span>
+          <span>含 2MSL 与快恢复演示</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+
+    <a class="card four" href="04-计算机组成原理可视化/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/04-033.jpg" alt="计算机组成原理可视化运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">16 张</span>
+        <div class="cap">五段流水线 · ALU 链启用转发</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">04</span>计算机组成原理可视化</h2>
+        <div class="sub">计算机组成原理 &nbsp;|&nbsp; 4 个引擎 · 19 个预设算例</div>
+        <ul>
+          <li>MIPS 五段流水线：时空图 / 气泡 / 分支冲刷</li>
+          <li>Cache 三种映射与 3C 缺失分类、FIFO vs LRU</li>
+          <li>四码转换、双符号位溢出、IEEE 754 精度损失</li>
+          <li>原码乘法 / Booth 乘法 / 加减交替除法逐轮展开</li>
+        </ul>
+        <div class="meta">
+          <span>455 项测试通过</span>
+          <span>含 16 张运行截图</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+
+    <a class="card five" href="05-数据库系统原理可视化/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/05-064.jpg" alt="数据库系统原理可视化运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">30 张</span>
+        <div class="cap">三事务成环 · 冲突可串行化判定</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">05</span>数据库系统原理可视化</h2>
+        <div class="sub">数据库系统 &nbsp;|&nbsp; 30 张运行截图</div>
+        <ul>
+          <li>B+ 树插入分裂、删除合并逐帧展开</li>
+          <li>查询优化：选择下推与连接顺序对比</li>
+          <li>事务隔离级别与锁等待、MVCC 版本链</li>
+        </ul>
+        <div class="meta">
+          <span>879 项测试通过</span>
+          <span>含 30 个演示场景</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+
+    <a class="card six" href="06-编译原理可视化/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/06-080.jpg" alt="编译原理可视化运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">15 张</span>
+        <div class="cap">语法分析 · LL(1) 预测表与推导</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">06</span>编译原理可视化</h2>
+        <div class="sub">编译原理 &nbsp;|&nbsp; 前端到后端全流程</div>
+        <ul>
+          <li>词法分析：DFA 状态转移与 token 流</li>
+          <li>语法分析：LL(1) 预测表、LR 项目集族</li>
+          <li>中间代码与优化：四元式、活跃变量、图着色</li>
+          <li>运行时与代码生成：活动记录、目标代码对照执行</li>
+        </ul>
+        <div class="meta">
+          <span>1241 项测试通过</span>
+          <span>含 6214 条逐帧自检</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+
+    <a class="card seven" href="07-机器学习可视化/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/07-094.jpg" alt="机器学习可视化运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">47 张</span>
+        <div class="cap">K-means · 三团高斯点（K=3）</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">07</span>机器学习可视化</h2>
+        <div class="sub">机器学习 &nbsp;|&nbsp; 4 个引擎 · 47 个预设算例</div>
+        <ul>
+          <li>梯度下降：5 个损失函数 × 6 个优化器，等高线现算</li>
+          <li>反向传播逐层倒推，softmax 化简逐项对账</li>
+          <li>卷积逐格滑窗，9 次乘加展开 + 紫框像素对账</li>
+          <li>K-means / 决策树 / KNN / 逻辑回归四种经典做法</li>
+        </ul>
+        <div class="meta">
+          <span>507 项测试通过</span>
+          <span>含 9416 条逐帧自检</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+
+    <a class="card eight" href="08-计算机图形学可视化/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/08-151.jpg" alt="计算机图形学可视化运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">15 张</span>
+        <div class="cap">只留高光 · 黑球上一个孤立亮点</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">08</span>计算机图形学可视化</h2>
+        <div class="sub">计算机图形学 &nbsp;|&nbsp; 4 个关卡 · 15 张运行截图</div>
+        <ul>
+          <li>边函数 + 左上规则：共享边不重叠，接缝肉眼可见</li>
+          <li>抗锯齿：16 个子采样点，误差从 6% 压到 1%</li>
+          <li>de Casteljau 逐层收拢，与 Bernstein 求值零差异</li>
+          <li>Phong / Blinn-Phong 高光对照，Z-buffer 顺序无关</li>
+        </ul>
+        <div class="meta">
+          <span>120 项测试通过</span>
+          <span>零依赖 · 可离线</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+
+
+    <a class="card nine" href="09-密码学与编码可视化/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/09-158.jpg" alt="密码学与编码可视化运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">17 张</span>
+        <div class="cap">雪崩效应 · 改一位，一半 bit 翻红</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">09</span>密码学与编码可视化</h2>
+        <div class="sub">密码学与编码 &nbsp;|&nbsp; 4 个模块 · 161 项测试</div>
+        <ul>
+          <li>SHA-256 手写实现，逐轮可单步，与标准向量零差异</li>
+          <li>雪崩效应实测 48%，对照 CRC 的线性弱扩散</li>
+          <li>AES-128 完整 10 轮，FIPS-197 官方向量对账通过</li>
+          <li>RSA 教科书数值可手算，DH 离散对数成本曲线</li>
+        </ul>
+        <div class="meta">
+          <span>161 项测试通过</span>
+          <span>零依赖 · 可离线</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+    <a class="card ten" href="10-体系结构与汇编可视化/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/10-176.jpg" alt="体系结构与汇编可视化运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">17 张</span>
+        <div class="cap">beq 的 32 个 bit · 一段段拆开看</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">10</span>体系结构与汇编可视化</h2>
+        <div class="sub">体系结构与汇编 &nbsp;|&nbsp; 6 个视图 · 110 项测试</div>
+        <ul>
+          <li>MIPS 三种指令格式，32 位按字段上色，12 条标准向量对账</li>
+          <li>栈帧逐步演示，$sp 下探再回来，一次不留痕迹</li>
+          <li>2 bit 预测器状态机，代价随流水线深度线性增长</li>
+          <li>乱序执行时序对比，16 周期压到 13 周期</li>
+        </ul>
+        <div class="meta">
+          <span>110 项测试通过</span>
+          <span>可逐条执行汇编</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+    <a class="card eleven" href="11-内存布局可视化/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/11-190.jpg" alt="内存布局可视化运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">15 张</span>
+        <div class="cap">12 格字节条 · 一半是空洞</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">11</span>内存布局可视化</h2>
+        <div class="sub">内存布局 &nbsp;|&nbsp; 3 个模块 · 88 项测试</div>
+        <ul>
+          <li>结构体逐字节上色，padding 一眼可见</li>
+          <li>换个字段顺序，12 字节变 8 字节</li>
+          <li>三种堆分配策略，探针落在不同位置</li>
+          <li>堆栈相向增长，算出碰撞点</li>
+        </ul>
+        <div class="meta">
+          <span>88 项测试通过</span>
+          <span>与项目一互补</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+    <a class="card twelve" href="12-数字电路可视化/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/12-208.jpg" alt="数字电路可视化运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">15 张</span>
+        <div class="cap">四格绿框 · 三个门就够了</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">12</span>数字电路可视化</h2>
+        <div class="sub">数字电路 &nbsp;|&nbsp; 4 个模块 · 86 项测试</div>
+        <ul>
+          <li>真值表 → 卡诺图 → 最简表达式，绿框标出化简项</li>
+          <li>奎因-麦克拉斯基算法真算，奇校验化不简也能说清</li>
+          <li>七种逻辑门，多输入折叠求值</li>
+          <li>D 触发器波形：Q 只在上升沿跟着 D 变</li>
+        </ul>
+        <div class="meta">
+          <span>86 项测试通过</span>
+          <span>与项目四互补</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+
+    <a class="card thirteen" href="13-分布式系统可视化/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/13-220.jpg" alt="分布式系统可视化运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">15 张</span>
+        <div class="cap">5 节点选主 · 日志一条条转绿</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">13</span>分布式系统可视化</h2>
+        <div class="sub">分布式系统 &nbsp;|&nbsp; 3 个模块 · 64 项测试</div>
+        <ul>
+          <li>Raft 风格选主：超时、拉票、多数派当leader</li>
+          <li>日志复制逐拍可见，多数派持有才转绿</li>
+          <li>分区切成 3/2 或 2/2/1，看哪侧还能服务</li>
+          <li>四种一致性模型判定同一段操作历史</li>
+        </ul>
+        <div class="meta">
+          <span>64 项测试通过</span>
+          <span>边界明确不贪大</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+
+    <a class="card fourteen" href="14-可观测性可视化/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/14-236.jpg" alt="可观测性可视化运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">16 张</span>
+        <div class="cap">1000 条日志 · 只剩 16 个问题</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">14</span>可观测性可视化</h2>
+        <div class="sub">可观测性 &nbsp;|&nbsp; 3 个模块 · 106 项测试</div>
+        <ul>
+          <li>三种采样策略对比：头部采样漏掉 92% 的错误</li>
+          <li>指纹聚合：1000 条日志只剩 16 个问题</li>
+          <li>平均值 62ms / p99 196ms，差 3.2 倍</li>
+          <li>self time 归因：慢在 mysql 还是 N+1</li>
+        </ul>
+        <div class="meta">
+          <span>106 项测试通过</span>
+          <span>运维视角</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+
+    <a class="card fifteen" href="15-存储引擎可视化/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/15-252.jpg" alt="存储引擎可视化运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">16 张</span>
+        <div class="cap">一次扫描 · 缓存被洗白</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">15</span>存储引擎可视化</h2>
+        <div class="sub">存储引擎 &nbsp;|&nbsp; 3 个模块 · 111 项测试</div>
+        <ul>
+          <li>B+ 树页分裂，22 个 key 才长到 3 层</li>
+          <li>LSM 后写胜出，空间放大 1.14×</li>
+          <li>单段 LRU 扫描后热数据 0/4，2Q 是 4/4</li>
+          <li>写/读/空间三个放大，不能同时最优</li>
+        </ul>
+        <div class="meta">
+          <span>111 项测试通过</span>
+          <span>与项目五互补</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+
+    <a class="card sixteen" href="16-缓存层级与性能/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/16-268.jpg" alt="缓存层级与性能运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">15 张</span>
+        <div class="cap">同一份数据 · 两种遍历差 12 倍</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">16</span>缓存层级与性能</h2>
+        <div class="sub">缓存层级 &nbsp;|&nbsp; 3 个模块 · 65 项测试</div>
+        <ul>
+          <li>L1 4 周期 vs DRAM 200 周期，差 50 倍</li>
+          <li>按行 93.8% / 按列 0%，同样的 O(n²)</li>
+          <li>相联度是硬门槛：4 指针要 4 路才有效</li>
+          <li>伪共享：写入一样，行传输差 20 倍</li>
+        </ul>
+        <div class="meta">
+          <span>65 项测试通过</span>
+          <span>补上 CPU↔内存这一层</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+
+    <a class="card seventeen" href="17-编译器后端与优化/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/17-283.jpg" alt="编译器后端与优化运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">14 张</span>
+        <div class="cap">同样 4 条乘法 · 12 周期 vs 3 周期</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">17</span>编译器后端与优化</h2>
+        <div class="sub">编译器后端 &nbsp;|&nbsp; 3 个模块 · 67 项测试</div>
+        <ul>
+          <li>支配边界决定 phi 插在哪</li>
+          <li>循环的 DF 包含它自己（回边）</li>
+          <li>链式依赖 12 周期，独立指令 3 周期</li>
+          <li>发射宽度对依赖链毫无帮助</li>
+        </ul>
+        <div class="meta">
+          <span>67 项测试通过</span>
+          <span>接续项目六</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+
+    <a class="card eighteen" href="18-纹理与采样/01-源码/index.html">
+      <div class="shot">
+        <img src="05-图鉴素材/缩略图/t/18-297.jpg" alt="纹理与采样运行截图" loading="lazy" width="760" height="475">
+        <span class="cnt">17 张</span>
+        <div class="cap">缩小后 · 连摩尔纹都看得见</div>
+      </div>
+      <div class="pad">
+        <h2><span class="no">18</span>纹理与采样</h2>
+        <div class="sub">纹理采样 &nbsp;|&nbsp; 3 个模块 · 54 项测试</div>
+        <ul>
+          <li>最近邻 116.6 / 双线性 50.1 / 三线性 3.1</li>
+          <li>差 37 倍，全部与超采样真值比出来</li>
+          <li>mip 链 9 层，只多占 33% 内存</li>
+          <li>球面两极的挤压：参数化的固有问题</li>
+        </ul>
+        <div class="meta">
+          <span>54 项测试通过</span>
+          <span>补上项目八的空白</span>
+        </div>
+        <div class="go">进入项目 →</div>
+      </div>
+    </a>
+  </div>
+
+  <div class="foot">
+    每个项目目录下都有独立的 <b>启动.bat</b>，也可以直接双击进去使用。<br>
+    想读原理可看各自 <b>02-文档/算法原理.md</b>。<br>
+    想在动手之前先逛一圈，去 <a href="截图图鉴.html">截图图鉴</a> 看全部 313 张运行截图。
+  </div>
+
+</body>
+</html>

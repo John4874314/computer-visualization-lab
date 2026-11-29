@@ -1,0 +1,22 @@
+=== 逐算例 ===
+算例                   帧    检查    跳过    失败  参数
+kmBlobs             10    79     2     0  K=3，初始种子 99
+kmStretch           20   164     2     0  K=3，初始种子 1
+kmStretchGood        8    62     2     0  K=3，初始种子 2
+kmMoons              6    45     2     0  K=2，初始种子 5
+treeWeather          5    46     0     0  信息熵，最大深度 4
+treeWeatherGini      5    46     0     0  基尼指数，最大深度 4
+treeWeather1         3    22     0     0  信息熵，最大深度 1
+treeMushroom         4    34     0     0  信息熵，最大深度 3
+knnNoise1            7    57     4     0  K=1
+knnNoise5            7    57     4     0  K=5
+knnCircles3          7    57     4     0  K=3
+knnXor1              7    57     4     0  K=1
+lrLinear            48   379     0     0  η=0.5，45 步
+lrSlow              48   379     0     0  η=0.05，45 步
+lrXor               48   379     0     0  η=0.5，45 步
+lrXorSmall          63   499     0     0  η=0.2，60 步
+lrCircles           63   499     0     0  η=0.2，60 步
+lrMoons             63   499     0     0  η=0.5，60 步
+
+合计：18 个算例 / 422 帧 / 3360 条检查 / 24 条跳过 / 0 条失败

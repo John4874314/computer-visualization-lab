@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>机器学习可视化</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<!-- ==================== 顶栏 ==================== -->
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">ML</span>
+    <span>机器学习可视化</span>
+    <span class="sub">梯度下降与优化 · 神经网络与反向传播 · 卷积与池化 · K-means / 决策树 / KNN / 逻辑回归</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="grad">梯度下降</button>
+    <button class="tab" data-view="nn">神经网络</button>
+    <button class="tab" data-view="conv">卷积网络</button>
+    <button class="tab" data-view="classic">经典算法</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：梯度下降与优化
+     ================================================================== -->
+<section class="view active" id="view-grad">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>算例</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择算例</label>
+            <select id="gradPreset"></select>
+          </div>
+          <div class="field">
+            <label>算例说明</label>
+            <div class="desc-box" id="gradDesc"></div>
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label>损失函数 <span class="hint inline">f(x, y)</span></label>
+            <select id="gradFn"></select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>优化器与学习率</div>
+        <div class="card-body">
+          <div class="field">
+            <label>优化器</label>
+            <select id="gradOpt"></select>
+          </div>
+          <div class="field">
+            <label>学习率 η <span class="val" id="gradLrVal">0.1</span></label>
+            <input type="range" id="gradLr" min="1" max="100" value="30">
+          </div>
+          <div class="note-line" id="gradOptNote"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="gradSpeedVal">58%</span></label>
+            <input type="range" id="gradSpeed" min="1" max="100" value="58">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="gradRun">开始</button>
+            <button class="btn" id="gradStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="gradReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>运行统计</div>
+        <div class="stats" id="gradStats"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>等高线与下降轨迹
+          <span class="hint" id="gradBadge">—</span>
+        </div>
+        <div class="phase-box" id="gradPhase"></div>
+        <div class="canvas-wrap">
+          <canvas id="gradCanvas"></canvas>
+        </div>
+        <div class="legend" id="gradLegend"></div>
+        <div class="queue-strip">
+          <span class="qlabel" id="gradProgNote"></span>
+          <span class="qlabel" style="margin-left:auto" id="gradProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>当前位置与梯度
+          <span class="hint" id="gradStatHint"></span>
+        </div>
+        <div class="card-body">
+          <div class="kv-list" id="gradKv"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>本帧不变量自检
+          <span class="hint" id="gradInvHint"></span>
+        </div>
+        <div class="check-line" id="gradInv"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：神经网络与反向传播
+     ================================================================== -->
+<section class="view" id="view-nn">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>算例</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择算例</label>
+            <select id="nnPreset"></select>
+          </div>
+          <div class="field">
+            <label>算例说明</label>
+            <div class="desc-box" id="nnDesc"></div>
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label>结构</label>
+            <div class="kv-list" id="nnShapeBox" style="padding:0"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>逐样本查看
+          <span class="hint" id="nnSampleHint"></span>
+        </div>
+        <div class="card-body">
+          <div class="field" style="margin-bottom:0">
+            <label>当前样本</label>
+            <select id="nnSample"></select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="nnSpeedVal">58%</span></label>
+            <input type="range" id="nnSpeed" min="1" max="100" value="58">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="nnRun">开始</button>
+            <button class="btn" id="nnStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="nnReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>运行统计</div>
+        <div class="stats" id="nnStats"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>前向传播与反向传播
+          <span class="hint" id="nnBadge">—</span>
+        </div>
+        <div class="phase-box" id="nnPhase"></div>
+        <div class="canvas-wrap">
+          <canvas id="nnCanvas"></canvas>
+        </div>
+        <div class="legend" id="nnLegend"></div>
+        <div class="queue-strip">
+          <span class="qlabel" id="nnProgNote"></span>
+          <span class="qlabel" style="margin-left:auto" id="nnProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>损失与预测
+          <span class="hint" id="nnPredHint"></span>
+        </div>
+        <div class="card-body">
+          <div class="kv-list" id="nnKv"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>本帧不变量自检
+          <span class="hint" id="nnInvHint"></span>
+        </div>
+        <div class="check-line" id="nnInv"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+<!-- ==================================================================
+     视图三：卷积与池化
+     ================================================================== -->
+<section class="view" id="view-conv">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>算例</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择算例</label>
+            <select id="convPreset"></select>
+          </div>
+          <div class="field">
+            <label>算例说明</label>
+            <div class="desc-box" id="convDesc"></div>
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label>本次运算</label>
+            <div class="kv-list" id="convParamBox" style="padding:0"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="convSpeedVal">58%</span></label>
+            <input type="range" id="convSpeed" min="1" max="100" value="58">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="convRun">开始</button>
+            <button class="btn" id="convStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="convReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>运行统计</div>
+        <div class="stats" id="convStats"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>滑窗与输出图
+          <span class="hint" id="convBadge">—</span>
+        </div>
+        <div class="phase-box" id="convPhase"></div>
+        <div class="canvas-wrap">
+          <canvas id="convCanvas"></canvas>
+        </div>
+        <div class="legend" id="convLegend"></div>
+        <div class="queue-strip">
+          <span class="qlabel" id="convProgNote"></span>
+          <span class="qlabel" style="margin-left:auto" id="convProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>这一步的乘加明细
+          <span class="hint" id="convCalcHint"></span>
+        </div>
+        <div class="card-body">
+          <div class="kv-list" id="convKv"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>本帧不变量自检
+          <span class="hint" id="convInvHint"></span>
+        </div>
+        <div class="check-line" id="convInv"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：经典算法（K-means / 决策树 / KNN / 逻辑回归）
+     ================================================================== -->
+<section class="view" id="view-classic">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>算法与算例</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择算例 <span class="hint inline">按算法分组</span></label>
+            <select id="clPreset"></select>
+          </div>
+          <div class="field">
+            <label>算例说明</label>
+            <div class="desc-box" id="clDesc"></div>
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label>本次运算</label>
+            <div class="kv-list" id="clParamBox" style="padding:0"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>算法要点
+          <span class="hint" id="clAlgoHint"></span>
+        </div>
+        <div class="card-body">
+          <div class="note-line" id="clAlgoNote"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="clSpeedVal">58%</span></label>
+            <input type="range" id="clSpeed" min="1" max="100" value="58">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="clRun">开始</button>
+            <button class="btn" id="clStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="clReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>运行统计</div>
+        <div class="stats" id="clStats"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>演示
+          <span class="hint" id="clBadge">—</span>
+        </div>
+        <div class="phase-box" id="clPhase"></div>
+        <div class="canvas-wrap">
+          <canvas id="clCanvas"></canvas>
+        </div>
+        <div class="legend" id="clLegend"></div>
+        <div class="queue-strip">
+          <span class="qlabel" id="clProgNote"></span>
+          <span class="qlabel" style="margin-left:auto" id="clProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>本帧明细
+          <span class="hint" id="clDetailHint"></span>
+        </div>
+        <div class="card-body">
+          <div id="clDetail"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>本帧不变量自检
+          <span class="hint" id="clInvHint"></span>
+        </div>
+        <div class="check-line" id="clInv"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+<!-- ==================================================================
+     视图五：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="layout" style="grid-template-columns:1fr">
+
+    <div class="card">
+      <div class="card-head"><span class="dot"></span>关于这个站点</div>
+      <div class="card-body">
+        <div class="doc">
+
+          <h2>一、讲的是什么</h2>
+          <p>
+            机器学习里最容易被「跳过去」的，是中间那些步骤 —— 老师说「对损失求导」，
+            屏幕上就出现了公式；说「反向传播」，代码里就是一行 <span class="mono">loss.backward()</span>。
+            这个站点的目的是把这些步骤<strong>摊开、放慢、逐帧演一遍</strong>：
+            每一步都看得见数值，每一帧都能被另一条路径重新算一遍。
+          </p>
+          <p>
+            四个模块对应四类不同的思路：从<strong>连续数值怎么优化</strong>，
+            到<strong>多层网络怎么传导误差</strong>，再到<strong>图像上的局部运算</strong>，
+            最后回到<strong>四种更古典的做法</strong>。
+          </p>
+
+          <h2>二、四个模块</h2>
+          <table class="tbl">
+            <tbody>
+              <tr>
+                <td class="txt"><strong>梯度下降</strong></td>
+                <td class="txt">
+                  5 个损失函数（碗形 / 病态碗 / Rosenbrock 香蕉谷 / 鞍点 / 多极值）
+                  × 6 个优化器（GD / Momentum / NAG / AdaGrad / RMSProp / Adam）。
+                  等高线用 Marching Squares 现算，下降轨迹逐点记下来。
+                </td>
+              </tr>
+              <tr>
+                <td class="txt"><strong>神经网络</strong></td>
+                <td class="txt">
+                  前向逐层展开、损失、反向逐层倒推、逐参数梯度、参数更新、整轮训练。
+                  重点是 <span class="mono">softmax + 交叉熵 → δ = a − y</span> 这条化简，
+                  以及「第 L 层的 δ 就是 ∂L/∂b」这条能直接数值验证的判据。
+                </td>
+              </tr>
+              <tr>
+                <td class="txt"><strong>卷积网络</strong></td>
+                <td class="txt">
+                  逐格滑窗，把每个 3×3 窗口的 9 次乘加逐个展开；池化同理。
+                  输出边长、补零、膨胀、步长四条公式都能在面板上对上。
+                  每个输出值都另用一条朴素四重循环复算过。
+                </td>
+              </tr>
+              <tr>
+                <td class="txt"><strong>经典算法</strong></td>
+                <td class="txt">
+                  K-means（交替分配与更新）、决策树（信息熵 / 基尼，逐节点评估候选特征）、
+                  KNN（逐查询点投票 + 决策面网格）、逻辑回归（逐梯度步）。
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h2>三、三条硬约定</h2>
+          <p>
+            <strong>① 零依赖、零外链。</strong>
+            所有图形都是原生 Canvas 一笔一笔画的，没有引入任何图表库、字体库或 CDN。
+            整个文件夹拷到任何一台机器上，双击就能跑，断网也不受影响。
+          </p>
+          <p>
+            <strong>② 算法层不碰 DOM。</strong>
+            每个算法的核心都写成 <span class="mono">run(算例名, 选项)</span>，
+            一次跑完返回<strong>全部帧</strong>。帧是深拷贝的纯数据快照 ——
+            页面拿到之后只管画，不需要再回头问算法任何问题。
+            同一份代码因此既能在浏览器里驱动动画，也能被 Node 直接加载做自动化测试。
+          </p>
+          <p>
+            <strong>③ 每帧都带自检结果。</strong>
+            点「开始」是看动画，看下面的「不变量自检」才是看正确性。
+            这些判据都是<strong>另写一条路径</strong>把当前帧重新算一遍得到的：
+            解析梯度对照中心差分、卷积输出对照朴素四重循环、
+            K-means 的簇心对照手写重心、决策树的增益对照独立分组重算。
+            不拿被测代码自己的结果验证自己。
+          </p>
+
+          <h2>四、看得懂的两个记号</h2>
+          <table class="tbl">
+            <tbody>
+              <tr>
+                <td class="txt"><span class="badge ok">通过</span></td>
+                <td class="txt">这一条当前帧确实成立，并且给出了复算出来的数</td>
+              </tr>
+              <tr>
+                <td class="txt"><span class="badge warn">跳过</span></td>
+                <td class="txt">
+                  这一条此刻<strong>不适用</strong>，不是失败。比如起始帧还没有梯度、
+                  池化帧没有卷积核通道数。跳过和通过是分开计数的 ——
+                  混在一起会把「没检查」伪装成「检查通过」。
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h2>五、数据为什么每次都不一样</h2>
+          <p>
+            不会不一样。所有散点、初始化、噪声都来自一个<strong>线性同余伪随机数</strong>，
+            种子写死在代码里。同一份代码每次跑出来的图必须一模一样 ——
+            否则自检对不上、截图没法复现、讲解也就没法引用「你看这里」。
+          </p>
+
+          <h2>六、操作速查</h2>
+          <table class="tbl">
+            <tbody>
+              <tr><td class="txt">开始 / 暂停</td><td class="txt">逐帧推进</td></tr>
+              <tr><td class="txt">单步</td><td class="txt">只推进一帧，适合对着讲解逐步演示</td></tr>
+              <tr><td class="txt">重置</td><td class="txt">回到第 1 帧</td></tr>
+              <tr><td class="txt">改动算例或参数</td><td class="txt">一改立刻重跑，不需要手动点重置</td></tr>
+              <tr><td class="txt">速度滑块</td><td class="txt">拉得越高单帧推进越多步，高速挡是真的快</td></tr>
+              <tr><td class="txt">梯度下降页</td><td class="txt">把 η 调大到 0.6 以上，看损失怎么从「不增」变成「发散」</td></tr>
+              <tr><td class="txt">神经网络页</td><td class="txt">切到 XOR 算例看它怎么用两层把一条直线搞不定的事做出来</td></tr>
+              <tr><td class="txt">卷积页</td><td class="txt">对比 blur3 与 edge 两组核，看同一张图输出怎么完全不同</td></tr>
+              <tr><td class="txt">经典算法页</td><td class="txt">
+                先看 stretched 的两个种子（目标函数差 11%），再看月牙加三个错标点时 K=1 与 K=5 的差别
+              </td></tr>
+            </tbody>
+          </table>
+
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+</main>
+
+<!-- ==================== 脚本 ==================== -->
+<script src="js/util.js"></script>
+<script src="js/player.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/algorithms/grad.js"></script>
+<script src="js/algorithms/nn.js"></script>
+<script src="js/algorithms/conv.js"></script>
+<script src="js/algorithms/classic.js"></script>
+<script src="js/grad-page.js"></script>
+<script src="js/nn-page.js"></script>
+<script src="js/conv-page.js"></script>
+<script src="js/classic-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

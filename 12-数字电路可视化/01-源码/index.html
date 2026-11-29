@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数字电路可视化</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">DL</span>
+    <span>数字电路可视化</span>
+    <span class="sub">逻辑化简 · 组合电路 · 时序电路</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="bool">布尔化简</button>
+    <button class="tab" data-view="gate">逻辑门</button>
+    <button class="tab" data-view="comb">组合电路</button>
+    <button class="tab" data-view="seq">时序电路</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：布尔化简
+     ================================================================== -->
+<section class="view active" id="view-bool">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>选择函数</div>
+        <div class="card-body">
+          <div class="field">
+            <label>预设</label>
+            <select id="boolPreset"></select>
+          </div>
+          <div class="field">
+            <label style="display:block;margin-bottom:6px">说明</label>
+            <div style="font-size:11.5px;color:var(--text-dim);line-height:1.6" id="boolNote">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>最小项</div>
+        <div class="card-body">
+          <div id="onesBox" style="margin-bottom:10px">
+            <div style="font-size:11px;color:var(--text-mute);margin-bottom:4px">为 1 的最小项</div>
+            <div class="bits-strip" id="onesStrip"></div>
+          </div>
+          <div id="dcBox" style="display:none">
+            <div style="font-size:11px;color:var(--text-mute);margin-bottom:4px">无关项（可作 0 或 1）</div>
+            <div class="bits-strip" id="dcStrip"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>化简结果</div>
+        <div class="card-body">
+          <div style="font-family:var(--mono);font-size:14px;font-weight:700;color:var(--brand-dark);line-height:1.7;word-break:break-all" id="exprBox">—</div>
+        </div>
+        <div class="stats" style="padding-top:0">
+          <div class="stat"><div class="k">项数</div><div class="v small" id="stTerms">—</div></div>
+          <div class="stat"><div class="k">质蕴含项</div><div class="v small" id="stPrimes">—</div></div>
+        </div>
+        <div class="verdict info" id="boolVerdict">—</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>卡诺图
+          <span class="hint" id="kmHint">—</span>
+        </div>
+        <div class="km-wrap" id="kmBox"></div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#dbeafe"></span>输出 1</div>
+          <div class="item"><span class="sw" style="background:#fef3c7"></span>无关项</div>
+          <div class="item"><span class="sw" style="background:#f8fafc"></span>输出 0</div>
+          <div class="item"><span class="sw" style="background:#15803d"></span>绿框 = 被化简项覆盖</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>真值表</div>
+        <div class="tt-wrap" id="ttBox"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>化简项明细</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>项</th><th class="num">变量数</th><th>覆盖的最小项</th></tr></thead>
+            <tbody id="termsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：逻辑门
+     ================================================================== -->
+<section class="view" id="view-gate">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>真值表生成器</div>
+        <div class="card-body">
+          <div class="field">
+            <label>门类型</label>
+            <select id="gateType"></select>
+          </div>
+          <div class="field">
+            <label>输入个数 <span class="val" id="gateInputs">2</span></label>
+            <input type="range" id="gateInputRange" min="2" max="4" step="1" value="2">
+          </div>
+          <label class="switch">
+            <span>显示每个输入的组合编号</span>
+            <input type="checkbox" id="gateShowM" checked>
+            <span class="track"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>门的符号</div>
+        <div class="card-body" style="display:flex;gap:10px;flex-wrap:wrap" id="gateSymbols"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>这张表说明了什么</div>
+        <div class="verdict info" id="gateVerdict">—</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>真值表
+          <span class="hint" id="gateHint">—</span>
+        </div>
+        <div class="tt-wrap" id="gateBox"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>输出为 1 的行</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th class="num">编号</th><th>输入</th><th class="num">输出</th></tr></thead>
+            <tbody id="gateOnes"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：组合电路
+     ================================================================== -->
+<section class="view" id="view-comb">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>选择电路</div>
+        <div class="card-body">
+          <div class="field">
+            <select id="circuitSel"></select>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnCircuitAll">遍历所有输入</button>
+            <button class="btn" id="btnCircuitReset">复位</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>输入</div>
+        <div class="card-body" id="circuitInputs"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>输出</div>
+        <div class="card-body" style="display:flex;gap:10px;flex-wrap:wrap" id="circuitOutputs">
+          <div style="font-size:12px;color:var(--text-mute)">—</div>
+        </div>
+        <div class="verdict info" id="circuitVerdict">—</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>门级网络
+          <span class="hint" id="circuitHint">—</span>
+        </div>
+        <div style="max-height:420px;overflow-y:auto" id="circuitNodes"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>完整真值表</div>
+        <div class="tbl-wrap" style="max-height:340px;overflow-y:auto">
+          <table class="tbl">
+            <thead id="circuitTableHead"></thead>
+            <tbody id="circuitTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：时序电路
+     ================================================================== -->
+<section class="view" id="view-seq">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>D 触发器</div>
+        <div class="card-body">
+          <div class="field">
+            <label>输入序列 <span class="val" id="dSeqVal">10110</span></label>
+            <input type="text" id="dSeqInput" value="10110" maxlength="12">
+          </div>
+          <div class="field">
+            <label>初值 Q <span class="val" id="initQVal">0</span></label>
+            <input type="range" id="initQRange" min="0" max="1" value="0">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>采样结果</div>
+        <div class="tbl-wrap" style="max-height:300px;overflow-y:auto">
+          <table class="tbl">
+            <thead><tr><th class="num">时钟</th><th class="num">D</th><th class="num">Q</th><th>动作</th></tr></thead>
+            <tbody id="dffBody"></tbody>
+          </table>
+        </div>
+        <div class="verdict info" id="dffVerdict">
+          只在<strong>时钟上升沿</strong>采样 D。其余时间 Q 保持不变 —— 这就是「存储」的本质。
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>波形
+          <span class="hint">CLK / D / Q</span>
+        </div>
+        <div class="clock-wrap">
+          <canvas id="waveCanvas" width="960" height="300"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>计数器状态机</div>
+        <div class="card-body">
+          <div class="field">
+            <label>模数 <span class="val" id="modVal">4</span></label>
+            <input type="range" id="modRange" min="2" max="8" step="1" value="4">
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th class="num">状态</th><th>编码</th><th class="num">下一个</th></tr></thead>
+            <tbody id="fsmBody"></tbody>
+          </table>
+        </div>
+        <div class="verdict ok" id="fsmVerdict">—</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图五：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="doc">
+    <h2>一、和项目四的分工</h2>
+    <p>
+      项目四（计算机组成原理）讲的是<strong>数据怎么流过电路</strong>：
+      五段流水线的时空图、Cache 三种映射、定点乘除、IEEE 754 浮点。
+      这个项目讲的是<strong>逻辑怎么变成电路</strong>：布尔代数、卡诺图、门级网络、触发器。
+    </p>
+    <table class="tbl">
+      <tbody>
+        <tr><td>项目四</td><td>数据通路、流水线、Cache 映射、运算方法、浮点表示</td></tr>
+        <tr><td>本项目</td><td>布尔化简、逻辑门、组合电路、时序电路</td></tr>
+      </tbody>
+    </table>
+    <div class="tip">
+      一句话区分：项目四问「这条指令在哪个周期完成」，本项目问「这个逻辑能不能少用一个门」。
+    </div>
+
+    <h2>二、布尔代数：为什么可以化简</h2>
+    <p>三组基本恒等式支撑了所有化简：</p>
+    <table class="tbl">
+      <thead><tr><th>名称</th><th>公式</th><th>作用</th></tr></thead>
+      <tbody>
+        <tr><td>并项</td><td>a·b + a·b' = a</td><td>消掉一个变量</td></tr>
+        <tr><td>吸收</td><td>a + a·b = a</td><td>吃掉多余项</td></tr>
+        <tr><td>德摩根</td><td>(a·b)' = a' + b'</td><td>与或互换，能全用与非门实现</td></tr>
+      </tbody>
+    </table>
+    <p>
+      「并项」是最核心的一条：<code>a·b + a·b'</code> 里 a 不变、b 变了，
+      所以 b 无关紧要，直接消去。
+    </p>
+
+    <h3>为什么卡诺图能化简</h3>
+    <p>
+      卡诺图的格子按<strong>格雷码</strong>排列 —— 相邻两格只差一位。
+      这意味着「物理上相邻的两个格子」正好对应「只有一个变量不同的两个最小项」，
+      于是并项规则可以直接用「圈相邻格子」来执行。
+    </p>
+    <p>
+      而且卡诺图是<strong>环形</strong>的：最左和最右相邻，最上和最下相邻，
+      四个角也互相相邻。这是二维展开时容易忘的一点。
+    </p>
+
+    <h3>能圈多大</h3>
+    <table class="tbl">
+      <tbody>
+        <tr><td>圈 1 格</td><td>剩 3 个变量（n 变量时剩 n 个）</td></tr>
+        <tr><td>圈 2 格</td><td>消掉 1 个变量</td></tr>
+        <tr><td>圈 4 格</td><td>消掉 2 个变量</td></tr>
+        <tr><td>圈 8 格</td><td>消掉 3 个变量</td></tr>
+        <tr><td>圈全部</td><td>输出恒为 1</td></tr>
+      </tbody>
+    </table>
+    <p>
+      所以圈得越大越好。但圈必须是 2 的幂（1/2/4/8/16），不能圈 3 格或 6 格。
+    </p>
+
+    <h2>三、奎因-麦克拉斯基算法</h2>
+    <p>
+      卡诺图超过 4 变量就画不动了（5 变量要两张图，6 变量要四张）。
+      Q-M 算法是它的表格化版本，能处理任意变量数：
+    </p>
+    <ol>
+      <li>把所有最小项按「1 的个数」分组</li>
+      <li>相邻两组之间找只差一位的项，合并（记作 <code>-</code>）</li>
+      <li>重复直到无法再合并</li>
+      <li>没参与合并的项就是<strong>质蕴含项</strong></li>
+      <li>从质蕴含项里选最小覆盖</li>
+    </ol>
+
+    <h3>一个容易搞错的点</h3>
+    <p>
+      三人表决器的最小项是 {3,5,6,7}，直觉上可能觉得质蕴含项有 4 个
+      （ab、ac、bc、abc）。<strong>但 abc 不是质蕴含项</strong> ——
+      它只覆盖 {7}，而 ab 已经覆盖 {6,7}，abc 被 ab 蕴含了。
+    </p>
+    <p>
+      按定义，质蕴含项必须<strong>不能被任何更大的项蕴含</strong>。
+      所以正确答案是 3 个：ab、ac、bc。本项目的测试专门断言了这一点。
+    </p>
+
+    <h2>四、组合电路</h2>
+    <p>四个经典电路，都不含时钟：</p>
+    <table class="tbl">
+      <thead><tr><th>电路</th><th>表达式</th><th>要点</th></tr></thead>
+      <tbody>
+        <tr><td>半加器</td><td>S = a⊕b，C = a·b</td><td>S 与 C 不可能同时为 1</td></tr>
+        <tr><td>全加器</td><td>S = a⊕b⊕c，Cout = ab + ac + bc</td><td>三个半加器级别的功能</td></tr>
+        <tr><td>2-4 译码器</td><td>y_i = 对应最小项</td><td>任一时刻只有一路输出 1</td></tr>
+        <tr><td>4-1 选择器</td><td>y = Σ(d_i · 选中项)</td><td>三输入与门，容易漏掉第三路</td></tr>
+      </tbody>
+    </table>
+
+    <h3>本轮修掉的一个真 bug</h3>
+    <p>
+      逻辑门的 <code>AND</code> 最初只算了前两个输入（<code>a[0] &amp; a[1]</code>），
+      而 4-1 选择器用了<strong>三输入与门</strong>（数据 + 两根选择线）。
+      第三路输入被静默忽略，导致选择器会选错通道。
+    </p>
+    <p>
+      修正：全部门改成对输入数组做折叠，N 输入都能正确求值。
+      测试里专门加了「AND 三输入（1,1,0）= 0」这类断言。
+    </p>
+
+    <h2>五、时序电路</h2>
+    <p>组合电路的输出只取决于当前输入；时序电路还取决于<strong>历史</strong>。</p>
+
+    <h3>D 触发器</h3>
+    <pre><code>时钟上升沿：Q ← D
+其余时间：  Q 保持不变</code></pre>
+    <p>
+      这两行就是「存储」的全部内容。它把一个瞬间的信号变成了一个持续的状态。
+    </p>
+
+    <h3>为什么需要时钟</h3>
+    <p>
+      如果没有时钟，信号会在电路里不断传播、互相影响，最终稳定在哪个值取决于延迟 ——
+      这叫<strong>竞争冒险</strong>。时钟提供了一个全局的「同时」概念：
+      只有上升沿那一刻，所有触发器同时采样，其余时间电路自由传播但不影响状态。
+    </p>
+
+    <h3>计数器</h3>
+    <p>
+      模 N 计数器就是 <code>next = (cur + 1) mod N</code> 的状态机。
+      模 4 需要 2 位编码，模 8 需要 3 位。
+      本项目把状态转移表完整列出来，可以看到最后一个状态回绕到 0。
+    </p>
+
+    <h2>六、操作速查</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>看化简</td><td>布尔页选预设，绿框就是被化简项覆盖的格子</td></tr>
+        <tr><td>看无关项</td><td>选「七段数码管 a 段」，黄色格子是无关项</td></tr>
+        <tr><td>看门</td><td>逻辑门页切门类型和输入数，看真值表怎么变</td></tr>
+        <tr><td>看电路</td><td>组合电路页点「遍历所有输入」，看输出序列</td></tr>
+        <tr><td>看波形</td><td>时序电路页改 D 序列，看 Q 怎么跟着变</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<script src="js/algorithms/logic.js"></script>
+<script src="js/bool-page.js"></script>
+<script src="js/gate-page.js"></script>
+<script src="js/comb-page.js"></script>
+<script src="js/seq-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

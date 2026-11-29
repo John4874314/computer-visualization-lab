@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>编译原理可视化</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<!-- ==================== 顶栏 ==================== -->
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">CP</span>
+    <span>编译原理可视化</span>
+    <span class="sub">正则 → NFA → DFA · LL 与 LR 语法分析 · 中间代码优化 · 寄存器分配与目标代码</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="lex">词法分析</button>
+    <button class="tab" data-view="parse">语法分析</button>
+    <button class="tab" data-view="ir">中间代码与优化</button>
+    <button class="tab" data-view="codegen">运行时与代码生成</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：词法分析
+     ================================================================== -->
+<section class="view active" id="view-lex">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>词法场景</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择算例</label>
+            <select id="lexPreset"></select>
+          </div>
+          <div class="field">
+            <label>算例说明</label>
+            <div class="desc-box" id="lexDesc"></div>
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label>字母表 <span class="hint inline">字符类合并之后的样子</span></label>
+            <div class="kv-list" id="lexAlphaBox" style="padding:0"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>换一个串跑跑
+          <span class="hint" id="lexKindHint"></span>
+        </div>
+        <div class="card-body">
+          <div class="field">
+            <label id="lexSampleLabel">待扫描的源码</label>
+            <input type="text" id="lexSample" spellcheck="false" autocomplete="off">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="lexSampleGo">用这个串重跑</button>
+            <button class="btn" id="lexSampleReset">恢复原样例</button>
+          </div>
+          <div class="note-line">
+            正则与自动机不会重造 —— 换的只是「拿这台现成的机器去跑一遍」。
+            故意敲一个字母表里没有的字符试试：词法分析器不会停下来猜，
+            而是原地报错、跳过那一个字符，好把全部错误一次报完。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="lexSpeedVal">58%</span></label>
+            <input type="range" id="lexSpeedRange" min="1" max="100" value="58">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="lexRun">开始</button>
+            <button class="btn" id="lexStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="lexReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>运行统计</div>
+        <div class="stats" id="lexStats"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>当前阶段
+          <span class="hint" id="lexBadge">—</span>
+        </div>
+        <div class="phase-box" id="lexPhase"></div>
+        <div class="canvas-wrap">
+          <canvas id="lexCanvas"></canvas>
+        </div>
+        <div class="legend" id="lexLegend"></div>
+        <div class="queue-strip">
+          <span class="qlabel" id="lexProgNote"></span>
+          <span class="qlabel" style="margin-left:auto" id="lexProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>模式与语法树
+          <span class="hint" id="lexPatHint"></span>
+        </div>
+        <div class="card-body">
+          <div class="pat-list" id="lexPatterns"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>字符与 Token
+          <span class="hint">正在读的那个字符会亮起来</span>
+        </div>
+        <div class="char-strip" id="lexChars"></div>
+        <div class="card-body" id="lexTokens" style="padding-top:0"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>不变量自检
+          <span class="hint">对每一帧都跑一遍，不是只看最后</span>
+        </div>
+        <div class="card-body" id="lexInv"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>步骤日志
+          <span class="hint">按时间倒序，最新在最上面</span>
+        </div>
+        <div class="ev-log" id="lexLog"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>当前这一步在讲什么</div>
+        <div class="verdict neutral" id="lexNote" style="margin:12px 14px"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：语法分析
+     ================================================================== -->
+<section class="view" id="view-parse">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>文法场景</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择算例</label>
+            <select id="pgPreset"></select>
+          </div>
+          <div class="field">
+            <label>算例说明</label>
+            <div class="desc-box" id="pgDesc"></div>
+          </div>
+          <div class="field">
+            <label>待分析串 <span class="hint inline" id="pgInputHint"></span></label>
+            <div class="kv-list" id="pgInputBox" style="padding:0"></div>
+          </div>
+          <div class="note-line">
+            页面里的 FIRST / FOLLOW / 预测分析表 / SLR 表全都是当场算出来的，
+            不是预先写死的。所以改一个算例，从集合到表到分析过程会整条链一起换。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="pgSpeedVal">58%</span></label>
+            <input type="range" id="pgSpeedRange" min="1" max="100" value="58">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="pgRun">开始</button>
+            <button class="btn" id="pgStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="pgReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>运行统计</div>
+        <div class="stats" id="pgStats"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>产生式
+          <span class="hint" id="pgProdHint"></span>
+        </div>
+        <div class="card-body">
+          <div class="prod-list" id="pgProds"></div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>当前阶段
+          <span class="hint" id="pgBadge">—</span>
+        </div>
+        <div class="phase-box" id="pgPhase"></div>
+        <div class="canvas-wrap">
+          <canvas id="pgCanvas"></canvas>
+        </div>
+        <div class="legend" id="pgLegend"></div>
+        <div class="queue-strip">
+          <span class="qlabel" id="pgProgNote"></span>
+          <span class="qlabel" style="margin-left:auto" id="pgProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span><span id="pgHeadA">集合与表</span>
+          <span class="hint" id="pgHintA"></span>
+        </div>
+        <div class="card-body" id="pgBodyA"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span><span id="pgHeadB">分析过程</span>
+          <span class="hint" id="pgHintB"></span>
+        </div>
+        <div class="card-body" id="pgBodyB"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span><span id="pgHeadC">动作明细</span>
+          <span class="hint" id="pgHintC"></span>
+        </div>
+        <div class="card-body" id="pgBodyC"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>不变量自检
+          <span class="hint">对每一帧都跑一遍，不是只看最后</span>
+        </div>
+        <div class="card-body" id="pgInv"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>步骤日志
+          <span class="hint">按时间倒序，最新在最上面</span>
+        </div>
+        <div class="ev-log" id="pgLog"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>当前这一步在讲什么</div>
+        <div class="verdict neutral" id="pgNote" style="margin:12px 14px"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：中间代码与优化
+     ================================================================== -->
+<section class="view" id="view-ir">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>代码场景</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择算例</label>
+            <select id="irPreset"></select>
+          </div>
+          <div class="field">
+            <label>算例说明</label>
+            <div class="desc-box" id="irDesc"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>源程序
+          <span class="hint" id="irSrcHint"></span>
+        </div>
+        <div class="card-body">
+          <pre id="irSrc" style="margin:0;font-family:var(--mono);font-size:12.5px;line-height:1.7;color:var(--text-dim);white-space:pre-wrap"></pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="irSpeedVal">58%</span></label>
+            <input type="range" id="irSpeedRange" min="1" max="100" value="58">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="irRun">开始</button>
+            <button class="btn" id="irStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="irReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>运行统计</div>
+        <div class="stats" id="irStats"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>当前阶段
+          <span class="hint" id="irBadge">—</span>
+        </div>
+        <div class="phase-box" id="irPhase"></div>
+        <div class="canvas-wrap">
+          <canvas id="irCanvas"></canvas>
+        </div>
+        <div class="legend" id="irLegend"></div>
+        <div class="queue-strip">
+          <span class="qlabel" id="irProgNote"></span>
+          <span class="qlabel" style="margin-left:auto" id="irProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>四元式
+          <span class="hint" id="irQuadHint"></span>
+        </div>
+        <div class="scroll-y" style="padding:4px 14px 10px">
+          <div class="quad-list" id="irQuads"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>基本块与控制流
+          <span class="hint" id="irBlkHint"></span>
+        </div>
+        <div class="scroll-y" style="padding:10px 14px">
+          <div class="blk-list" id="irBlocks"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>这一趟改了什么
+          <span class="hint" id="irChgHint"></span>
+        </div>
+        <div class="scroll-y" style="padding:10px 14px">
+          <div class="chg-list" id="irChanges"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>不变量自检
+          <span class="hint">对每一帧都跑一遍，不是只看最后</span>
+        </div>
+        <div class="card-body" id="irInv"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>步骤日志
+          <span class="hint">按时间倒序，最新在最上面</span>
+        </div>
+        <div class="ev-log" id="irLog"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>当前这一步在讲什么</div>
+        <div class="verdict neutral" id="irNote" style="margin:12px 14px"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：运行时与代码生成
+     ================================================================== -->
+<section class="view" id="view-codegen">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>代码场景</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择算例</label>
+            <select id="cgPreset"></select>
+          </div>
+          <div class="field">
+            <label>算例说明</label>
+            <div class="desc-box" id="cgDesc"></div>
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label>可用寄存器个数 K <span class="val" id="cgKVal">4</span></label>
+            <input type="range" id="cgK" min="1" max="4" value="4">
+            <div class="note-line" style="margin-top:7px">
+              这一栏只改「机器有多少个寄存器」，四元式一个字都不动。
+              同一张干涉图，K 越小颜色越不够用，溢出名单就越长 ——
+              寄存器分配的取舍在这里看得最清楚。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>中间代码
+          <span class="hint" id="cgSrcHint"></span>
+        </div>
+        <div class="card-body">
+          <pre id="cgSrc" style="margin:0;font-family:var(--mono);font-size:12px;line-height:1.7;color:var(--text-dim);white-space:pre-wrap"></pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="cgSpeedVal">58%</span></label>
+            <input type="range" id="cgSpeedRange" min="1" max="100" value="58">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="cgRun">开始</button>
+            <button class="btn" id="cgStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="cgReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>运行统计</div>
+        <div class="stats" id="cgStats"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>当前阶段
+          <span class="hint" id="cgBadge">—</span>
+        </div>
+        <div class="phase-box" id="cgPhase"></div>
+        <div class="canvas-wrap">
+          <canvas id="cgCanvas"></canvas>
+        </div>
+        <div class="legend" id="cgLegend"></div>
+        <div class="queue-strip">
+          <span class="qlabel" id="cgProgNote"></span>
+          <span class="qlabel" style="margin-left:auto" id="cgProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>变量的颜色
+          <span class="hint" id="cgColorHint"></span>
+        </div>
+        <div class="reg-strip" id="cgColors"></div>
+        <div class="card-body" id="cgColorSteps" style="padding-top:0"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>活跃变量与 use / def
+          <span class="hint" id="cgLiveHint"></span>
+        </div>
+        <div class="card-body" id="cgLive"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>目标代码
+          <span class="hint" id="cgAsmHint"></span>
+        </div>
+        <div class="scroll-y" style="padding:6px 14px 10px">
+          <div class="asm-list" id="cgAsm"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>活动记录布局
+          <span class="hint" id="cgFrameHint"></span>
+        </div>
+        <div class="card-body" id="cgFrame"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>跑一遍，逐点对照
+          <span class="hint">每条四元式读到的每个变量都比一遍</span>
+        </div>
+        <div class="card-body" id="cgRunBox"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>不变量自检
+          <span class="hint">对每一帧都跑一遍，不是只看最后</span>
+        </div>
+        <div class="card-body" id="cgInv"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>步骤日志
+          <span class="hint">按时间倒序，最新在最上面</span>
+        </div>
+        <div class="ev-log" id="cgLog"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>当前这一步在讲什么</div>
+        <div class="verdict neutral" id="cgNote" style="margin:12px 14px"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图五：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="layout">
+    <div></div>
+    <div>
+      <div class="card">
+        <div class="card-body doc">
+
+          <h2><span class="mark" style="width:22px;height:22px;font-size:9px">CP</span>编译原理可视化</h2>
+          <p>
+            这一页把「一个源程序怎么变成能跑的机器码」拆成四段，一段一个视图，
+            每段都能一帧一帧地看：正则怎么变成自动机、文法怎么变成分析表、
+            语法树怎么变成四元式、四元式又怎么落到寄存器和栈上。
+          </p>
+          <p>
+            四个视图共用同一套做法：
+            <strong>算法层只输出「帧」</strong>（一帧 = 一次深拷贝的纯数据快照），
+            页面层只负责照着帧画图。所以「跑到底」和「一步一步看」用的是同一份代码，
+            不存在「动画里是对的、实际算出来是错的」这种漂移。
+          </p>
+          <div class="tip">
+            <strong>每一帧都会自检。</strong>页面上那一栏「不变量自检」拿的是
+            <em>当前这一帧</em>的快照，不是最终结果 —— 构造到一半、
+            还没收敛的中间态也要合法，否则半成品就可能是个错的东西。
+            判为「跳过」的条目会单独计数，它和「通过」不是一回事。
+          </div>
+
+          <h2>一、词法分析：从正则到 DFA</h2>
+          <p>
+            词法分析的输入是一串正则，输出是一条 token 序列。中间要过三道工序：
+          </p>
+          <table class="tbl">
+            <thead><tr><th>工序</th><th>做法</th><th>这一步在保证什么</th></tr></thead>
+            <tbody>
+              <tr>
+                <td class="txt">正则 → NFA</td>
+                <td class="txt">Thompson 构造</td>
+                <td class="txt">每个运算（连接 / 选择 / 闭包）都有一张固定的「积木图纸」，
+                  照图纸拼出来的 NFA 一定能从入口走到出口。状态数有闭式公式可对账。</td>
+              </tr>
+              <tr>
+                <td class="txt">NFA → DFA</td>
+                <td class="txt">子集构造</td>
+                <td class="txt">DFA 的一个状态 = NFA 的一个状态<em>集合</em>。
+                  「同时可能在好几个地方」这件事被记进状态里，于是不再需要回溯。</td>
+              </tr>
+              <tr>
+                <td class="txt">DFA → 最小 DFA</td>
+                <td class="txt">划分法</td>
+                <td class="txt">把「无论读什么都表现一样」的状态并成一个。
+                  并完之后语言一个字都没变 —— 这一条页面里用枚举对账。</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            三条容易踩的坑，页面上都有对应的时刻可以盯着看：
+          </p>
+          <ul>
+            <li>
+              <strong>ε 闭包不是「跳一步」。</strong>子集构造的每一步都必须先把
+              当前集合<em>闭包</em>掉（把所有只走 ε 边能到达的状态一并收进来），
+              再做 move。少收一层，得到的 DFA 就会漏掉语言里的串。
+              算例「a*b*」专门把这一点放大：每个位置都能什么都不读就过去。
+            </li>
+            <li>
+              <strong>多模式合并时，优先级决定谁赢。</strong>关键字 <code>if</code> 与
+              标识符 <code>\l(\l|\d)*</code> 都能匹配 <code>ifx</code> 的开头，
+              但最长匹配先保证「读得最多」，只有长度相同时才比优先级。
+              算例「关键字与标识符撞车」把这两条规则分开演示了一遍。
+            </li>
+            <li>
+              <strong>最小化是按「接受类型」分组的。</strong>两个状态就算转移完全一样，
+              只要一个接受「关键字」、另一个接受「标识符」，也绝不能并 ——
+              并了以后词法分析器就分不清这两个 token 了。
+            </li>
+          </ul>
+
+          <h2>二、语法分析：LL 与 LR</h2>
+          <p>
+            同一套文法，这里给了两条完全不同的路。放在一起看，比分开看有意思得多。
+          </p>
+          <table class="tbl">
+            <thead><tr><th></th><th>LL(1)：自顶向下</th><th>SLR(1)：自底向上</th></tr></thead>
+            <tbody>
+              <tr><td class="txt">建表依据</td><td class="txt">FIRST / FOLLOW</td><td class="txt">LR(0) 项目集 + FOLLOW</td></tr>
+              <tr><td class="txt">分析栈里放什么</td><td class="txt">还没展开的符号</td><td class="txt">状态号</td></tr>
+              <tr><td class="txt">什么时候用前瞻</td><td class="txt">每一步都要，查 M[A, a]</td><td class="txt">只在归约时用，决定能不能归约</td></tr>
+              <tr><td class="txt">左递归</td><td class="txt">必须消掉，否则栈永远长不长</td><td class="txt">欢迎 —— 这正是它表达力更强的原因</td></tr>
+              <tr><td class="txt">典型冲突</td><td class="txt">同格填两条产生式（LL 冲突）</td><td class="txt">移进-归约 / 归约-归约</td></tr>
+            </tbody>
+          </table>
+          <p>
+            LL 那几页有几个细节值得停一下：
+          </p>
+          <ul>
+            <li>
+              <strong>FIRST 是「一轮轮长上去」的，不是一遍算完。</strong>
+              <code>A → B c</code> 里的 FIRST(A) 依赖 FIRST(B)，而 B 可能又依赖 A。
+              所以先全部取空集，一轮轮代，代到不动点。页面里 FIRST、FOLLOW
+              旁边都标着轮次，最后一轮会出现「本轮新增 0 项」—— 那就是收敛。
+            </li>
+            <li>
+              <strong>ε 该填到哪一格，靠 FOLLOW。</strong>
+              产生式 <code>A → ε</code> 右部什么都不产出，所以它填的格子
+              不是「A 后面可能跟什么」而是「A 之后可能跟着什么」—— 正好是 FOLLOW(A)。
+              算例「含 ε 产生式」专门演示这一点。
+            </li>
+            <li>
+              <strong>展开时右部要逆序压栈。</strong>看起来是个小技巧，
+              其实是被「栈顶先处理」这条规则逼出来的：只有逆着压，
+              最左边的符号才会落在栈顶、最先被处理。
+            </li>
+          </ul>
+          <p>
+            SLR 那几页的核心是那张 <strong>LR(0) 项目集规范族</strong>。
+            一个「项目」就是一条产生式加一个点，点表示「这条产生式我已经读到哪了」。
+            点怎么往前挪、什么时候该闭包、什么时候该归约，全都由这张自动机决定。
+            页面里可以看着状态一个接一个被发现，最后在表里变成一个
+            <code>shift</code> 或 <code>reduce</code>。
+          </p>
+          <div class="tip">
+            <strong>「悬空 else」为什么是 RFC 而不是缺陷。</strong>
+            <code>S → if S else S | if S | a</code> 这个文法在读到
+            <code>if a</code> 之后遇到 <code>else</code> 时就卡住了：
+            既可以把前面那个 <code>if S</code> 归约掉（然后 else 就没处挂了），
+            也可以把 else 移进（那么 else 归前面那个 if）。SLR 表里这个格子
+            会同时写着 reduce 和 shift —— 页面里不会替你选，而是把冲突原样摆出来。
+            真要解决，只能改写文法（规定 else 就近匹配），那是文法设计者的决定，
+            不是分析器的。
+          </div>
+          <p>
+            另外，每个算例都跑了一条<strong>独立判据</strong>：不带任何分析表，
+            直接从开始符号把长度不超过 6 的串全部枚举出来，再拿分析器去跑 ——
+            两条完全不同的路必须得出同一个答案。这也顺带解释了
+            「文法能推出的串，分析器未必接受」这种不匹配该怎么查。
+          </p>
+
+          <h2>三、中间代码与优化</h2>
+          <p>
+            中间代码这里选了<strong>四元式</strong>：每条指令形如
+            <code>结果 = 左操作数 op 右操作数</code>，字段固定、没有嵌套，
+            画成表、存成数组都很自然。跳转用标签而不是绝对地址，
+            这样后面优化删掉几条指令，跳转目标也不会错位。
+          </p>
+          <p>
+            从四元式到控制流图，关键的一步是<strong>划分基本块</strong>。
+            只在三个地方切：整个程序的第一条、任何跳转的目标、任何跳转的下一条。
+            最后那一条最容易被忘：跳转<em>不成立</em>时会「落」到下一行，
+            那里同样是另一条路的入口，所以也是首指令。
+          </p>
+          <p>
+            有了基本块，四种优化就是四个很朴素的规则：
+          </p>
+          <table class="tbl">
+            <thead><tr><th>优化</th><th>规则</th><th>什么时候不敢动</th></tr></thead>
+            <tbody>
+              <tr><td class="txt">常量折叠</td><td class="txt">两个操作数都是常数就直接算出来</td>
+                  <td class="txt">——</td></tr>
+              <tr><td class="txt">代数化简</td><td class="txt"><code>x+0</code>、<code>x*1</code>、<code>0+x</code>、<code>x/1</code> 都等价于 x</td>
+                  <td class="txt">注意减法除法不可交换，<code>0-x</code> 不能化简成 x</td></tr>
+              <tr><td class="txt">复写传播</td><td class="txt">x = y 之后，把 x 的读全换成 y</td>
+                  <td class="txt">一旦有别的地方写 x，这层「影子」关系立刻作废</td></tr>
+              <tr><td class="txt">公共子表达式消除</td><td class="txt">同一个表达式算过就不重算</td>
+                  <td class="txt">只要参与运算的变量中间被改过，就不能复用</td></tr>
+              <tr><td class="txt">死代码删除</td><td class="txt">定值之后从没被读过，整条删掉</td>
+                  <td class="txt">变量得真是局部的才敢删</td></tr>
+            </tbody>
+          </table>
+          <p>
+            算例「公共子表达式消除」是这里面最值得看的一个：<code>b + c</code>
+            出现了三次，可是中间插了一句 <code>b = q</code>。前两次能合并，
+            第三次不行 —— 因为 <code>b</code> 的值变了，后面这个
+            <code>b + c</code> 和前面那个已经不是一回事了。所以做这个优化
+            必须记账：谁算过、结果存在哪、什么时候作废。
+          </p>
+          <p>
+            循环那一页是另一种坑。往回跳的边（回边）会让「必经点」这个关系
+            出现循环依赖，所以支配集合也是<strong>一轮轮代到不动点</strong>。
+            页面里把轮次标了出来，可以数着看它收敛。
+          </p>
+          <p>
+            最后，优化到底有没有改变程序的行为？页面用的判据不是「看代码像不像」，
+            而是<strong>拿一组输入把优化前后各跑一遍，逐点比对</strong>。
+            只要有一条指令读到的值不一样，就算改坏了。
+          </p>
+
+          <h2>四、运行时与代码生成</h2>
+          <p>
+            这一段要回答一个问题：<strong>无数个变量，四个寄存器，怎么装得下？</strong>
+            答案分两步：先算出「谁和谁不能共用」，再让图着色去回答。
+          </p>
+          <h3>1. 活跃变量分析是逆向的</h3>
+          <p>
+            「变量 v 在程序的这一点活跃」的意思是：从这一点出发，
+            存在一条路，在 v 被重新定值之前会读到 v。所以
+            <code>liveOut</code> 要看<em>后继</em>，是<strong>从后往前</strong>扫的：
+          </p>
+          <pre><code>liveOut[B] = ∪ liveIn[每个后继]
+liveIn[B]  = use[B] ∪ (liveOut[B] − def[B])</code></pre>
+          <p>
+            这里面有三处特别容易搞错：
+          </p>
+          <ul>
+            <li>
+              <strong>use 只算「块内被定值之前」读到的变量。</strong>
+              <code>[x = 1; y = x + 1]</code> 里的 x 不算 use（它读的是刚定下去的值），
+              <code>[y = x + 1; x = 1]</code> 里的 x 才算。
+            </li>
+            <li>
+              <strong>但 <code>liveIn ∩ def ≠ ∅ 是正常的。</strong>
+              <code>i = i + 1</code> 里 i 既在 use 又在 def；
+              想当然地断言「活跃集合与定值集合不相交」会冤枉正确的分析。
+            </li>
+            <li>
+              <strong>数据流方程只在不动点成立。</strong>
+              迭代中途（后面的块已更新、前面的块还是老值）拿方程去核对是错的。
+              所以页面把「已收敛」单独标出来：收敛前只验「底子条件」
+              <code>liveIn ⊇ use</code> 和单调性，收敛后才验方程本身。
+            </li>
+          </ul>
+          <h3>2. 干涉图与入口团</h3>
+          <p>
+            对每条 <code>d = a op b</code>，把 d 和「这条指令之后还活跃的其他变量」
+            连一条边。d 自己、a、b 互相之间都不连 —— 后两个正被读，马上就不需要了，
+            完全可以和 d 共用寄存器。
+          </p>
+          <div class="tip">
+            <strong>经典规则有个前提，形参不满足。</strong>
+            课本上「两个同时活跃的变量必有一个是在另一个的定值点上活着的」
+            这条定理，对<em>入口就活跃</em>的变量不成立 —— 它们是形参，
+            压根没有定值点。漏掉这一点，两个形参会被分到同一个寄存器，
+            程序一进来就是错的。所以这里额外在 <code>liveIn[0]</code>
+            上补了一个完全图，页面里叫「入口团」，并且在每一帧都验它是否完整。
+            骨架检查里有一个专门的对照实验：把这几条边删掉，逐点对照立刻报错。
+          </div>
+          <h3>3. 图着色的两个阶段</h3>
+          <p>
+            简化阶段：把度数小于 K 的节点一个个摘下来压进栈（它的邻居占不满 K 个寄存器，
+            所以无论邻居最后怎么分色，它总能抢到一个）；全都度数 ≥ K 时，
+            挑度数最大的当作「潜在溢出」摘掉，希望它其实是虚惊一场。
+          </p>
+          <p>
+            选择阶段：把栈弹空，每弹出一个节点就给它挑一个邻居没用过的颜色。
+            挑不出来，这个节点才<strong>真的</strong>溢出。
+          </p>
+          <div class="tip">
+            <strong>「潜在溢出」不是结论。</strong>
+            简化阶段标成潜在溢出的节点，选择阶段很可能拿到颜色 ——
+            因为它被摘掉之后，邻居的度数都降下来了。所以页面把两者分开显示，
+            并且断言「潜在溢出 ⊇ 真溢出」（而不是相等）。
+            判真溢出的唯一依据，是选择阶段分不到颜色。
+          </div>
+          <h3>4. 怎么证明生成的目标代码是对的</h3>
+          <p>
+            这里有一个<strong>曾经踩过的坑</strong>，值得写下来：
+            最初的判据是「把目标代码跑到底，看每个变量的最终值，跟四元式解释器比」。
+            结果六个算例里五个都报「不一致」—— 而分配器本身是对的。
+            原因是<strong>变量死了之后它占的寄存器立刻被别人复用</strong>，
+            最终值本来就是垃圾，拿它去比只会冤枉正确的实现。
+          </p>
+          <p>
+            正确的判据是<strong>逐点对照</strong>：对每条四元式、它读到的每一个变量，
+            在这条指令执行<em>之前</em>，「这个变量在自己被分配到的那个地方
+            （寄存器名或栈槽偏移）里躺着的值」和「四元式解释器手上的值」
+            必须一致。循环里同一条执行多次，就一次都不能少 ——
+            连执行次数本身也一起验。
+          </p>
+          <h3>5. 活动记录</h3>
+          <p>
+            溢出变量得有地方待，这就是栈帧。布局从高地址往低地址排：
+            参数 → 返回地址 <code>[ebp+4]</code> → 旧 ebp <code>[ebp]</code>
+            → 被调函数保存的寄存器 → 溢出变量。参数槽从 <code>ebp+8</code>
+            开始往正方向排，帧大小最后按 16 字节对齐
+            （对齐是为了让 <code>esp</code> 在调用点满足 ABI 的约束）。
+          </p>
+
+          <h2>五、设计说明</h2>
+          <h3>一次跑完全部帧</h3>
+          <p>
+            每个引擎对外只暴露一个 <code>run(key, opts)</code>，一次把整条链跑完，
+            返回 <code>{ frames, result }</code>。帧是深拷贝的纯数据，
+            不含任何 DOM、也不含任何对象引用 —— 所以：
+          </p>
+          <ul>
+            <li>「从头播一遍」和「拖到最后」用的是同一批数据，不会两套逻辑；</li>
+            <li>每一帧都能拿去单独断言，页面上那栏自检就是这么来的；</li>
+            <li>同一份引擎文件可以被 Node 直接加载做自动化测试，不需要浏览器。</li>
+          </ul>
+          <h3>零依赖、零外链</h3>
+          <p>
+            所有图形都是原生 Canvas 手绘，没有任何图表库；
+            字体用的是系统字体，没有 webfont 请求。
+            整个文件夹拷到任何一台机器、拔了网线、双击 <code>启动.bat</code>
+            就能跑起来。
+          </p>
+          <h3>三层验证</h3>
+          <table class="tbl">
+            <thead><tr><th>层</th><th>验什么</th><th>怎么验</th></tr></thead>
+            <tbody>
+              <tr><td class="txt">算法层</td><td class="txt">四个引擎的每一步是否合法</td>
+                  <td class="txt">Node 直接加载引擎文件，逐帧撞不变量 + 手工推演的期望值比对</td></tr>
+              <tr><td class="txt">浏览器层</td><td class="txt">页面能不能真的画出来</td>
+                  <td class="txt">用系统自带的 Edge 无头模式打开页面，跑一遍交互并截图</td></tr>
+              <tr><td class="txt">视觉层</td><td class="txt">有没有「看不见」的缺陷</td>
+                  <td class="txt">读截图像素，算前景色与背景色的对比度，白底白字这类问题会被直接揪出来</td></tr>
+            </tbody>
+          </table>
+          <p>
+            另外还有一条贯穿始终的原则：<strong>不拿被测代码自己的结果去验证自己</strong>。
+            每条结论都要有一条<em>独立判据</em>对照 —— 最小 DFA 用枚举对账、
+            活跃变量用「枚举路径看第一次出现是读还是写」对账、
+            目标代码用四元式解释器逐点对账。两条完全不同的路得出同一个答案，
+            才算数。
+          </p>
+
+          <h2>六、操作速查</h2>
+          <table class="tbl">
+            <tbody>
+              <tr><td class="txt">开始 / 暂停</td><td class="txt">逐帧推进</td></tr>
+              <tr><td class="txt">单步</td><td class="txt">只推进一帧，适合对着讲解逐步演示</td></tr>
+              <tr><td class="txt">重置</td><td class="txt">回到第 1 帧</td></tr>
+              <tr><td class="txt">改动参数</td><td class="txt">参数一改立刻重跑，不需要手动点重置</td></tr>
+              <tr><td class="txt">速度滑块</td><td class="txt">拉得越高单帧推进越多步，高速挡是真的快</td></tr>
+              <tr><td class="txt">词法页</td><td class="txt">「换一个串跑跑」里可以随便敲；敲字母表外的字符看词法错误怎么报</td></tr>
+              <tr><td class="txt">语法页</td><td class="txt">三个面板会随阶段换内容 —— 算集合时看集合，填表时看表，分析时看栈和树</td></tr>
+              <tr><td class="txt">中间代码页</td><td class="txt">「这一趟改了什么」只在优化阶段有内容，逐条列出改写前后</td></tr>
+              <tr><td class="txt">代码生成页</td><td class="txt">拖 K 滑块，四元式不变、溢出名单会变；把 K 拉到 2 再和 4 对比</td></tr>
+              <tr><td class="txt">不变量自检</td><td class="txt">「跳过」和「通过」是分开计数的，跳过表示这一条此刻不适用</td></tr>
+            </tbody>
+          </table>
+
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ==================== 脚本 ==================== -->
+<script src="js/util.js"></script>
+<script src="js/player.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/algorithms/lex.js"></script>
+<script src="js/algorithms/parse.js"></script>
+<script src="js/algorithms/ir.js"></script>
+<script src="js/algorithms/codegen.js"></script>
+<script src="js/lex-page.js"></script>
+<script src="js/parse-page.js"></script>
+<script src="js/ir-page.js"></script>
+<script src="js/codegen-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

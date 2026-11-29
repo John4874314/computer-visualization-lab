@@ -1,0 +1,7 @@
+# 临时工作目录（截图脚本、构建中间产物、日志）
+chat-*/
+
+# 系统杂项
+Thumbs.db
+desktop.ini
+.DS_Store

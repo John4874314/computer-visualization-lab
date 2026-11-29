@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数据库系统原理可视化</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<!-- ==================== 顶栏 ==================== -->
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">DB</span>
+    <span>数据库系统原理可视化</span>
+    <span class="sub">B+ 树索引 · SQL 执行与优化 · 事务并发控制 · MVCC 与日志恢复</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="btree">B+ 树索引</button>
+    <button class="tab" data-view="query">SQL 与优化</button>
+    <button class="tab" data-view="txn">事务并发</button>
+    <button class="tab" data-view="mvcc">MVCC 与恢复</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：B+ 树索引
+     ================================================================== -->
+<section class="view active" id="view-btree">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>索引场景</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择算例</label>
+            <select id="btPreset"></select>
+          </div>
+          <div class="field">
+            <label>算例说明</label>
+            <div class="desc-box" id="btDesc"></div>
+          </div>
+          <div class="field">
+            <label>阶数 m</label>
+            <select id="btM"></select>
+          </div>
+          <div class="note-line">
+            三条约定要一起看：m 阶节点最多 m−1 个键；内部节点是 n 个键配 n+1 个孩子；
+            非根节点最少 ⌈m/2⌉−1 个键。左边随时改 m，右边的树会立刻重算 ——
+            把同一个算例用 m=4 和 m=7 各跑一遍，就能看出「阶数越大、树越矮、每页越挤」。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="btSpeedVal">58%</span></label>
+            <input type="range" id="btSpeedRange" min="1" max="100" value="58">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="btRun">开始</button>
+            <button class="btn" id="btStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="btReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>运行统计</div>
+        <div class="stats" id="btStats"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>B+ 树结构
+          <span class="hint" id="btBadge">—</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="btCanvas"></canvas>
+        </div>
+        <div class="queue-strip">
+          <span class="qlabel">叶子之间那条虚线就是 next 链 —— 范围查询找到起点后靠它一路横扫</span>
+          <span class="qlabel" style="margin-left:auto" id="btProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>叶子拉平后的键序列
+          <span class="hint">从左上到右下读出来永远是升序</span>
+        </div>
+        <div class="card-body">
+          <div id="btKeys"></div>
+          <div class="note-line" id="btKeysNote" style="margin-top:9px"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>不变量自检
+          <span class="hint">对每一帧都跑一遍，不是只看最后</span>
+        </div>
+        <div class="card-body" id="btInv"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>步骤日志
+          <span class="hint">按时间倒序，最新在最上面</span>
+        </div>
+        <div class="ev-log" id="btLog"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>当前这一步在讲什么</div>
+        <div class="verdict neutral" id="btNote" style="margin:12px 14px"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：SQL 执行与优化
+     ================================================================== -->
+<section class="view" id="view-query">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>查询场景</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择算例</label>
+            <select id="sqPreset"></select>
+          </div>
+          <div class="field">
+            <label>算例说明</label>
+            <div class="desc-box" id="sqDesc"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="sqSpeedVal">58%</span></label>
+            <input type="range" id="sqSpeedRange" min="1" max="100" value="58">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="sqRun">开始</button>
+            <button class="btn" id="sqStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="sqReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>自定义 SQL</div>
+        <div class="card-body">
+          <div class="field">
+            <label>输入一条查询</label>
+            <textarea class="sql-input" id="sqInput">SELECT * FROM student WHERE age &gt; 20</textarea>
+          </div>
+          <div class="check-line">
+            <input type="checkbox" id="sqUseIdx" checked>
+            <label for="sqUseIdx">允许使用索引</label>
+          </div>
+          <div class="btn-row" style="margin-top:10px">
+            <button class="btn primary" id="sqCustomBtn">按这条 SQL 重跑</button>
+          </div>
+          <div class="note-line" id="sqCustomMsg" style="margin-top:9px">
+            支持 SELECT / FROM / WHERE / JOIN / GROUP BY / ORDER BY / LIMIT 的常见写法。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>代价对比</div>
+        <div class="card-body" id="sqCompare"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>SQL 语句
+          <span class="hint">语法着色是本地的，不是引了高亮库</span>
+        </div>
+        <div class="card-body">
+          <div class="sql-box" id="sqSql"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>执行计划
+          <span class="hint">绿 = 本步新加入，红 = 本步被优化掉</span>
+        </div>
+        <div class="card-body" id="sqPlan"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>代价曲线（对数刻度）
+          <span class="hint" id="sqBadge">—</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="sqCanvas"></canvas>
+        </div>
+        <div class="queue-strip">
+          <span class="qlabel">四根柱子依次是：未优化 / 谓词下推后 / 最终 / 禁用索引</span>
+          <span class="qlabel" style="margin-left:auto" id="sqProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>结果集
+          <span class="hint">走到最后一帧才真正算出来</span>
+        </div>
+        <div class="tbl-wrap scroll-y" id="sqResult"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>代价统计</div>
+        <div class="stats" id="sqStats"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>步骤日志
+          <span class="hint">按时间倒序，最新在最上面</span>
+        </div>
+        <div class="ev-log" id="sqLog"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>当前这一步在讲什么</div>
+        <div class="verdict neutral" id="sqNote" style="margin:12px 14px"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：事务并发控制
+     ================================================================== -->
+<section class="view" id="view-txn">
+  <div class="subnav">
+    <button class="subtab active" data-sub="sched">① 冲突可串行化</button>
+    <button class="subtab" data-sub="lock">② 两阶段锁与死锁</button>
+    <button class="subtab" data-sub="anomaly">③ 隔离级别与异常</button>
+  </div>
+
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>调度场景</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择算例</label>
+            <select id="txPreset"></select>
+          </div>
+          <div class="field">
+            <label>算例说明</label>
+            <div class="desc-box" id="txDesc"></div>
+          </div>
+          <div class="field" id="txLevelWrap">
+            <label>隔离级别</label>
+            <select id="txLevel"></select>
+          </div>
+          <div class="note-line">
+            切到第 ③ 个标签时，底下跑的剧本一个字都不会变，变的只有隔离级别。
+            同一个「先读到 100、别人改成 300、再读一次」的剧本，
+            在 RC 下两次读不一样，在 RR 下两次读一样。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="txSpeedVal">58%</span></label>
+            <input type="range" id="txSpeedRange" min="1" max="100" value="58">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="txRun">开始</button>
+            <button class="btn" id="txStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="txReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card pad-card" id="txLockPanel"></div>
+      <div class="card pad-card" id="txAnomalySide"></div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span><span id="txGraphTitle">前趋图</span>
+          <span class="hint" id="txBadge">—</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="txCanvas"></canvas>
+        </div>
+        <div class="queue-strip">
+          <span class="qlabel">箭头 = 「我必须排在它后面」；成环说明这个调度复现不出来</span>
+          <span class="qlabel" style="margin-left:auto" id="txProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card" id="txStripWrap">
+        <div class="card-head">
+          <span class="dot"></span>调度条
+          <span class="hint">一个操作一片，淡出的表示还没轮到的</span>
+        </div>
+        <div class="card-body" id="txStrip"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>判定</div>
+        <div class="verdict neutral" id="txVerdict" style="margin:12px 14px"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>步骤日志
+          <span class="hint">按时间倒序，最新在最上面</span>
+        </div>
+        <div class="ev-log" id="txLog"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>当前这一步在讲什么</div>
+        <div class="verdict neutral" id="txNote" style="margin:12px 14px"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：MVCC 与日志恢复
+     ================================================================== -->
+<section class="view" id="view-mvcc">
+  <div class="subnav">
+    <button class="subtab active" data-sub="mvcc">① 快照读与版本链</button>
+    <button class="subtab" data-sub="wal">② WAL 与崩溃恢复</button>
+  </div>
+
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>场景</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择算例</label>
+            <select id="mvPreset"></select>
+          </div>
+          <div class="field">
+            <label>算例说明</label>
+            <div class="desc-box" id="mvDesc"></div>
+          </div>
+          <div class="note-line">
+            第 ① 组的四个算例是同一件事的不同侧面：RC 与 RR 的唯一差别只有
+            「Read View 是每条语句新建、还是整个事务复用一次」。
+            第 ② 组把日志缓冲区、日志文件、缓冲池、磁盘页四个格子并排摆开 ——
+            提交的真正含义是日志刷盘，不是数据落盘。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="mvSpeedVal">58%</span></label>
+            <input type="range" id="mvSpeedRange" min="1" max="100" value="58">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="mvRun">开始</button>
+            <button class="btn" id="mvStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="mvReset">重置</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span><span id="mvGraphTitle">快照数轴与版本位置</span>
+          <span class="hint" id="mvBadge">—</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="mvCanvas"></canvas>
+        </div>
+        <div class="queue-strip">
+          <span class="qlabel">数轴左边 = 一定看得见，右边 = 一定看不见，中间要逐个问</span>
+          <span class="qlabel" style="margin-left:auto" id="mvProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div id="mvMvccGroups" style="margin-top:14px">
+        <div class="card">
+          <div class="card-head">
+            <span class="dot"></span>事务会话
+            <span class="hint">卡片下沿写的就是它此刻的 Read View</span>
+          </div>
+          <div class="card-body" id="mvTxns"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="dot"></span>版本链
+            <span class="hint">链首是最新版本，沿指针往前找</span>
+          </div>
+          <div class="card-body" id="mvChain"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>可见性判定明细</div>
+          <div class="card-body" id="mvTrace"></div>
+        </div>
+      </div>
+
+      <div id="mvSideGroups" style="margin-top:14px">
+        <div class="card">
+          <div class="card-head">
+            <span class="dot"></span>四个格子
+            <span class="hint">左两个在内存，右两个在磁盘</span>
+          </div>
+          <div class="cell-grid" id="mvCells"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="dot"></span>日志文件（已落盘）
+            <span class="hint">做恢复时读的就是这一份</span>
+          </div>
+          <div class="card-body" id="mvLogList"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:14px">
+        <div class="card-head"><span class="dot"></span>阶段判定</div>
+        <div class="verdict neutral" id="mvVerdict" style="margin:12px 14px"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>步骤日志
+          <span class="hint">按时间倒序，最新在最上面</span>
+        </div>
+        <div class="ev-log" id="mvSteps"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>当前这一步在讲什么</div>
+        <div class="verdict neutral" id="mvNote" style="margin:12px 14px"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图五：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="doc card">
+    <div class="card-body" style="padding:22px 26px">
+
+      <h2><span class="mark" style="width:22px;height:22px;font-size:9px">DB</span>数据库系统原理可视化</h2>
+      <p>
+        这是一个把数据库系统原理里最容易「讲不清楚」的四个主题
+        —— <strong>B+ 树索引、SQL 执行与优化、事务并发控制、MVCC 与日志恢复</strong> ——
+        做成可逐步播放的教学模拟器。和常见的同类工具不同，它
+        <strong>不依赖任何网络资源与第三方库</strong>：全部图表由原生 Canvas 自绘，
+        双击即用，断网也能跑。
+      </p>
+      <p>
+        四个模块共用同一套引擎约定：算法写成一次性算完的函数，
+        返回一串<strong>帧</strong>（每一帧都是状态的深拷贝快照）。
+        播放、暂停、单步、调速只动播放器，不动算法本身；所以同一份算法
+        既能在浏览器里驱动动画，也能被 Node 直接加载做自动化测试。
+      </p>
+
+      <h2>一、B+ 树索引</h2>
+      <p>
+        B+ 树之所以能当索引，靠的是三条约定同时成立：
+      </p>
+      <table class="tbl">
+        <thead><tr><th>约定</th><th>内容</th><th>为什么要这样</th></tr></thead>
+        <tbody>
+          <tr><td class="txt">节点容量</td><td class="txt">m 阶节点最多 m−1 个键</td><td class="txt">一个页放得下的键数是硬上限，m 由页大小和键长决定</td></tr>
+          <tr><td class="txt">内部节点形状</td><td class="txt">n 个键配 n+1 个孩子</td><td class="txt">键是「路标」，把取值范围切成 n+1 段，一段一个孩子</td></tr>
+          <tr><td class="txt">非根下限</td><td class="txt">最少 ⌈m/2⌉−1 个键</td><td class="txt">保证「半满」，树不会退化成链表；分裂后两侧都正好达标</td></tr>
+        </tbody>
+      </table>
+      <p>
+        本实现采用的路标约定是 <strong>内部节点键 = 右子树最小键</strong>。
+        另一种常见约定是「内部键 = 左子树最大键」，两者都对 ——
+        关键是全树必须统一，否则插满叶子的那一步会漏掉一个键。
+        分裂时内部节点的上移下标取 <strong>⌊m/2⌋</strong>，配合上面的约定，
+        分裂出来的两个节点都不会低于下限。
+      </p>
+      <p>
+        页面右侧那一栏「不变量自检」是对<strong>每一帧</strong>都跑一遍的，不只是最后一帧。
+        九条不变量分别是：键数落在上下限内、节点内键严格递增、所有叶子同深度、
+        孩子数等于键数加一、路标键等于右子树最小键、叶子键落在父辈区间
+        <code>[keys[j−1], keys[j])</code> 内、叶间 next 链一致、全部键拉平后有序、
+        叶子只存键而内部只存路标。分裂到一半、下溢还没处理完的那些中间态，
+        同样是合法的 B+ 树 —— 这正是不变量检查有意义的理由。
+      </p>
+      <div class="tip">
+        <strong>可以亲手验证：</strong>把「顺序插入」的算例用 m=4 和 m=7 各跑一遍。
+        m=4 时每插满 3 个键就要分裂一次，树很快长到三层；
+        m=7 时一个节点能装 6 个键，树矮了一层，但每个节点的框明显变宽。
+        这就是「阶数」在真实数据库里被称作页容量参数的原因。
+      </div>
+
+      <h2>二、SQL 执行与优化</h2>
+      <p>
+        一条 SQL 从文本到结果，中间要过四道手：
+        <strong>解析 → 逻辑计划 → 优化 → 执行</strong>。
+        本模块把这四步摊开，一格一格演示，重点放在「优化器到底改了什么」。
+      </p>
+      <p>
+        代价用的是最经典的页数模型：扫描一个表要读 N 个页，
+        用主键或唯一索引做等值查找只要走树高那么多页，
+        范围扫描按选择率折算。所有代价都记成<strong>页数</strong>，
+        于是不同方案之间可以直接比大小。
+      </p>
+      <p>
+        演示里最直观的两类改写是：
+      </p>
+      <table class="tbl">
+        <tbody>
+          <tr><td class="txt">谓词下推</td><td class="txt">把 WHERE 条件尽早推到叶子上，让上层处理的行数先变少，而不是先做完笛卡尔积再过滤</td></tr>
+          <tr><td class="txt">选择率估算</td><td class="txt">用统计信息估算「这个条件能筛掉多少行」，再决定走索引还是走全表扫描</td></tr>
+          <tr><td class="txt">连接顺序</td><td class="txt">小表先做，让中间结果尽量小；驱动表的选择直接决定代价量级</td></tr>
+        </tbody>
+      </table>
+      <p>
+        左栏可以自己输入一条 SQL 重跑。解析器走的是本地实现，
+        支持 SELECT / FROM / WHERE / JOIN / GROUP BY / ORDER BY / LIMIT 的常见写法；
+        解析不了会明确报错，而不是悄悄给一个空结果。
+        把「允许使用索引」这个开关关掉再跑一遍，能直接看到代价往上跳一个量级。
+      </p>
+
+      <h2>三、事务并发控制</h2>
+      <p>
+        并发事务的交错执行到底「对不对」，本模块给出三种互相印证的判据。
+      </p>
+      <h3>① 冲突可串行化</h3>
+      <p>
+        先定义<strong>冲突</strong>：两个操作来自不同事务、访问同一个数据项、且至少有一个是写。
+        只有这种组合才可能让先后顺序影响结果，所以名字叫 <code>WW</code> / <code>RW</code> / <code>WR</code>
+        （注意是有方向的：先 R 后 W 是 <code>RW</code>，先 W 后 R 是 <code>WR</code>；
+        只有「是否冲突」这个判断本身是对称的）。
+        <code>R-R</code> 无论怎么换顺序都不影响结果，所以不冲突。
+      </p>
+      <p>
+        把每个冲突对画成一条有向边（先发生的指向后发生的），得到<strong>前趋图</strong>。
+        前趋图无环 ⟺ 这个调度冲突可串行化 ⟺ 存在一个串行顺序与它等价。
+        拓扑排序的结果就是那个等价串行顺序（顺序可能不唯一，
+        这正是「等价」而不是「等于」的含义）。
+      </p>
+      <h3>② 两阶段锁与死锁</h3>
+      <p>
+        两阶段锁把「正确性」直接建在锁上：每个事务分为<strong>加锁阶段</strong>与<strong>解锁阶段</strong>，
+        一旦开始解锁就再也不能加新锁。本实现做的是<strong>严格 2PL</strong> ——
+        所有锁一直攥到事务结束才一次性释放，这样还能顺带避免级联回滚。
+      </p>
+      <p>
+        锁有两种：共享锁 <code>S</code> 与排它锁 <code>X</code>。
+        相容性规则很朴素：<code>S</code> 与 <code>S</code> 相容，其余组合都互斥。
+        互斥就意味着等待，等待就可能成环 —— 那就是<strong>死锁</strong>。
+      </p>
+      <p>
+        死锁检测的做法是把「谁在等谁」画成<strong>等待图</strong>，图里出现环就是死锁，
+        然后挑一个牺牲者回滚，把它持有的锁全部释放。这里有两个容易被忽略的细节：
+      </p>
+      <table class="tbl">
+        <tbody>
+          <tr><td class="txt">回滚的是整个事务</td><td class="txt">不只是它当时卡住的那一个操作，它队列里还没跑的操作也一并作废</td></tr>
+          <tr><td class="txt">每个事务一条操作队列</td><td class="txt">不能用一条全局队列。否则 T1 的「提交」可能抢在 T1 自己那个还被锁卡住的操作之前执行，凭空造出「一边卡着一边提交」这种真实数据库里不会出现的局面</td></tr>
+        </tbody>
+      </table>
+      <p>
+        还有一个不太直观的结论：只要锁的相容性是对的，
+        「有等待链但没有环」这种情况<strong>不可能发生</strong> ——
+        等内层推进停下来时，每个还没完成的事务都必然被标记为阻塞，
+        人人都有出边，于是必然成环。所以代码里那条「检测到等待链（无环）」分支
+        写成了一个防御性自检，正常永远走不到。
+      </p>
+      <h3>③ 隔离级别与三种异常</h3>
+      <p>
+        SQL 标准定义了四个隔离级别和三种异常，构成一张 4 × 3 的矩阵。
+        本模块把十二格全跑一遍：<strong>跑的东西完全一样，只有级别在变</strong>。
+      </p>
+      <table class="tbl">
+        <thead><tr><th>隔离级别</th><th>脏读</th><th>不可重复读</th><th>幻读</th></tr></thead>
+        <tbody>
+          <tr><td class="txt">READ UNCOMMITTED</td><td class="txt">可能</td><td class="txt">可能</td><td class="txt">可能</td></tr>
+          <tr><td class="txt">READ COMMITTED</td><td class="txt">不会</td><td class="txt">可能</td><td class="txt">可能</td></tr>
+          <tr><td class="txt">REPEATABLE READ</td><td class="txt">不会</td><td class="txt">不会</td><td class="txt">标准允许（MySQL InnoDB 用间隙锁顺手挡了）</td></tr>
+          <tr><td class="txt">SERIALIZABLE</td><td class="txt">不会</td><td class="txt">不会</td><td class="txt">不会</td></tr>
+        </tbody>
+      </table>
+      <div class="tip">
+        <strong>一个容易记错的点：</strong>MySQL InnoDB 在 REPEATABLE READ 下
+        也挡掉了幻读 —— 实现可以比标准更严。
+        所以拿「InnoDB 的表现」去对照「SQL 标准的规定」时，
+        会发现 RR 那一格对不上，这不是谁错了。
+      </div>
+
+      <h2>四、MVCC：Read View 与可见性</h2>
+      <p>
+        MVCC 的核心思路是<strong>让读不阻塞写、写不阻塞读</strong>：
+        每一行保留多个历史版本，每个事务按自己「应该看到的那一刻」去挑版本。
+        挑版本的依据是一个叫 <strong>Read View</strong> 的四元组：
+      </p>
+      <pre><code>creator  创建这个快照的事务 id（自己的改动自己总看得见）
+m_ids    创建快照时，还「活跃着」（未提交）的事务 id 列表
+min      m_ids 里的最小值
+max      创建快照时应该分配的下一个事务 id</code></pre>
+      <p>
+        拿到一个版本，按顺序逐条问下来，第一个说「可见」的就是答案：
+      </p>
+      <table class="tbl">
+        <thead><tr><th>#</th><th>判定</th><th>结论</th></tr></thead>
+        <tbody>
+          <tr><td class="txt">1</td><td class="txt">版本的事务 id = creator</td><td class="txt">可见 —— 自己写的自己当然看得见</td></tr>
+          <tr><td class="txt">2</td><td class="txt">版本的事务 id &lt; min</td><td class="txt">可见 —— 它在我开快照之前就提交完了</td></tr>
+          <tr><td class="txt">3</td><td class="txt">版本的事务 id ≥ max</td><td class="txt">不可见 —— 它在我开快照之后才开始</td></tr>
+          <tr><td class="txt">4</td><td class="txt">版本的事务 id 落在 m_ids 里</td><td class="txt">不可见 —— 我开快照时它还没提交</td></tr>
+          <tr><td class="txt">5</td><td class="txt">以上都不命中</td><td class="txt">可见 —— 它在 min..max 之间但当时已经提交了</td></tr>
+        </tbody>
+      </table>
+      <p>
+        规则 4 必须排在规则 5 前面：<code>min..max</code> 这个区间里是<strong>有空洞</strong>的 ——
+        中间那些 id 可能早就提交了，也可能正活跃着，只有查 <code>m_ids</code> 才能区分。
+      </p>
+      <p>
+        于是 <strong>RC 与 RR 的差别就只剩一行代码</strong>：
+        READ COMMITTED 每条语句都新建一次 Read View，
+        REPEATABLE READ 整个事务复用第一次建的那个。就这一行，
+        决定了「同一个事务里两次读会不会读到不同的值」。
+      </p>
+      <p>
+        还要区分两种读法：<strong>快照读</strong>走上面的可见性判定，永不阻塞；
+        <strong>当前读</strong>（<code>SELECT ... FOR UPDATE</code>）直接读链首最新值、
+        并且要加行锁，所以可能被别人的未提交写挡住。
+        页面里 <code>currentRead</code> 那个算例把两者并排演示了一遍。
+      </p>
+
+      <h2>五、WAL 与 ARIES 崩溃恢复</h2>
+      <p>
+        先记住一句话：<strong>提交的真正含义是「日志刷盘」，不是「数据落盘」</strong>。
+        这就是 WAL（Write-Ahead Logging）的由来 ——
+        先把「我要改什么」写进日志并落盘，数据页什么时候写回磁盘可以慢慢来。
+        好处是提交很快（一次顺序写），坏处是崩溃后必须靠日志把数据补回来。
+      </p>
+      <p>
+        写日志与写数据页之间有一条铁律：<strong>数据页要落盘，前提是它对应的日志已经落盘。</strong>
+        代码里的判据是 <code>dirty[item] &lt;= lastLogDiskLsn()</code>。
+        页面里有个专供反例的算例，故意违反这条规则，然后崩溃 ——
+        你会看到磁盘上留下一个未提交的修改，恢复结果与「只重放已提交事务」的正确结果对不上。
+      </p>
+      <p>
+        恢复用 ARIES 的三阶段，每一步的目的都不一样：
+      </p>
+      <table class="tbl">
+        <thead><tr><th>阶段</th><th>做什么</th><th>关键点</th></tr></thead>
+        <tbody>
+          <tr><td class="txt">Analysis</td><td class="txt">从最后一个检查点往后扫日志，重建事务表 TT 与脏页表 DPT</td><td class="txt">只重建结构，一个字节的数据都不改</td></tr>
+          <tr><td class="txt">Redo</td><td class="txt">从最小的 recLSN 开始，把更新全部重放一遍</td><td class="txt">连<strong>未提交</strong>事务的修改也要重放（repeating history）—— 先把库还原到崩溃那一瞬间</td></tr>
+          <tr><td class="txt">Undo</td><td class="txt">按 prevLsn 链反向撤销所有未提交事务</td><td class="txt">每撤销一条就写一条 CLR，万一恢复过程本身又崩了，可以接着往下撤而不会重复撤</td></tr>
+        </tbody>
+      </table>
+      <p>
+        检查点（checkpoint）有两个作用，第二个常被忽略：
+        不只是「少扫一段日志」，还能<strong>把 Redo 的起点往后推</strong>。
+        把 <code>ariesFull</code> 和 <code>ariesNoCkpt</code> 两个算例对着看：
+        忽略检查点之后要重扫全部日志记录，Redo 起点退回到更早的位置，
+        但两条路的<strong>最终结果完全一致</strong> —— 这正是恢复算法该有的性质。
+      </p>
+      <div class="tip">
+        <strong>这套「写回 old 值」的物理回滚为什么是对的，它有一个前提：</strong>
+        Undo 做的事就是把数据项改回修改前的旧值。这只有在
+        「同一个数据项的写事务是串行的」时才成立 ——
+        也就是靠行锁保证「A 还没提交，别人就不能写 A」。
+        如果这个前提被破坏（比如别人已经写并提交了 A），
+        撤销旧事务时会把别人的已提交值一起擦掉。
+        所以本模块的随机测试用例在生成剧本时特意带了一张行锁表来守住这个前提。
+      </div>
+
+      <h2>六、设计说明</h2>
+      <p>四个模块的算法全部写成普通函数，一次性算出<strong>帧序列</strong>：</p>
+      <pre><code>function simulate(cfg) {
+  var frames = [帧0, 帧1, ...];   // 每一帧是一个完整的状态快照
+  return { frames: frames, result: 最终结果 };
+}</code></pre>
+      <p>
+        好处是算法文件里<strong>没有任何 DOM 代码</strong>：同一份算法既能在浏览器里驱动动画，
+        也能被 Node 直接加载做自动化测试；暂停、单步、调速都只动播放器、不动算法本身。
+        所有帧都是深拷贝出来的纯数据，所以「跳到任意一帧」不会污染后续状态。
+      </p>
+      <p>
+        为了让结果完全可复现，演示里用到随机性的地方（MVCC 的随机剧本压测）
+        都用固定种子的线性同余发生器，而不是 <code>Math.random()</code> ——
+        这样每一个期望值都能手工推演、逐项断言。
+        验证分三层：算法层用 Node 的 <code>vm</code> 模块直接加载引擎跑断言；
+        浏览器层用无头 Edge 打开页面、逐帧截图；
+        视觉层再对截图做对比度探针，确认没有「白底白字」这类看不见的缺陷。
+      </p>
+
+      <h2>七、操作速查</h2>
+      <table class="tbl">
+        <tbody>
+          <tr><td class="txt">开始 / 暂停</td><td class="txt">逐帧推进</td></tr>
+          <tr><td class="txt">单步</td><td class="txt">只推进一帧，适合对着讲解逐步演示</td></tr>
+          <tr><td class="txt">改动参数</td><td class="txt">参数一改立刻重跑，不需要手动点重置</td></tr>
+          <tr><td class="txt">速度滑块</td><td class="txt">拉得越高单帧推进越多步，高速挡是真的快</td></tr>
+          <tr><td class="txt">B+ 树页</td><td class="txt">左侧改阶数 m，右侧树立刻重算；「叶子键序列」里绿色是范围查询命中的键</td></tr>
+          <tr><td class="txt">SQL 页</td><td class="txt">左下角能贴自己的 SQL；关掉「允许使用索引」再跑一遍看代价变化</td></tr>
+          <tr><td class="txt">事务页</td><td class="txt">顶部三个小标签切换「可串行化 / 锁与死锁 / 隔离级别」</td></tr>
+          <tr><td class="txt">MVCC 页</td><td class="txt">顶部两个小标签切换「快照读 / WAL 与恢复」，切换后右侧面板整套换掉</td></tr>
+        </tbody>
+      </table>
+
+    </div>
+  </div>
+</section>
+
+
+</main>
+
+<!-- ==================== 脚本 ==================== -->
+<script src="js/util.js"></script>
+<script src="js/player.js"></script>
+<script src="js/algorithms/btree.js"></script>
+<script src="js/algorithms/query.js"></script>
+<script src="js/algorithms/txn.js"></script>
+<script src="js/algorithms/mvcc.js"></script>
+<script src="js/btree-page.js"></script>
+<script src="js/query-page.js"></script>
+<script src="js/txn-page.js"></script>
+<script src="js/mvcc-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

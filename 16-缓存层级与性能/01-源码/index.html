@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>缓存层级与性能</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">CA</span>
+    <span>缓存层级与性能</span>
+    <span class="sub">层级 · 遍历顺序 · 冲突与伪共享</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="hier">缓存层级</button>
+    <button class="tab" data-view="trav">遍历顺序</button>
+    <button class="tab" data-view="conflict">冲突与伪共享</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：缓存层级
+     ================================================================== -->
+<section class="view active" id="view-hier">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>五级存储层次</div>
+        <div id="hierBox"></div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#0284c7"></span>片上（寄存器 / L1 / L2）</div>
+          <div class="item"><span class="sw" style="background:#a16207"></span>片外（L3 / DRAM）</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>这个差距意味着什么</div>
+        <div class="verdict warn" id="hierVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>地址怎么拆成三段</div>
+        <div class="card-body">
+          <div class="field">
+            <label>字节地址</label>
+            <input type="text" id="addrInput" value="5192">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnDecompose">拆解</button>
+          </div>
+        </div>
+        <div id="addrBox" style="padding:8px 14px;font-family:var(--mono);font-size:11.5px;line-height:1.9"></div>
+        <div class="verdict info" id="addrVerdict">
+          一次访存先按行大小切出 offset，再按组数算出 set，剩下的高位就是 tag。
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>缓存组与槽
+          <span class="hint" id="setHint">—</span>
+        </div>
+        <div class="card-body">
+          <div class="field">
+            <label>缓存大小 <span class="val" id="csSizeVal">1024 B</span></label>
+            <input type="range" id="csSizeRange" min="0" max="3" step="1" value="0">
+          </div>
+          <div class="field">
+            <label>相联度 <span class="val" id="csWaysVal">2 路</span></label>
+            <input type="range" id="csWaysRange" min="0" max="2" step="1" value="1">
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="btnSetReset">清空</button>
+          </div>
+        </div>
+        <div class="set-grid" id="setGrid"></div>
+        <div class="verdict info" id="setVerdict">
+          点下面的访问按钮，看哪个组被填、哪个槽被踢。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>访问测试
+          <span class="hint" id="accStats">—</span>
+        </div>
+        <div class="card-body">
+          <div class="btn-row" style="flex-wrap:wrap">
+            <button class="btn" data-addr="0">0</button>
+            <button class="btn" data-addr="64">64</button>
+            <button class="btn" data-addr="128">128</button>
+            <button class="btn" data-addr="1024">1024</button>
+            <button class="btn" data-addr="2048">2048</button>
+          </div>
+          <div class="btn-row" style="margin-top:8px">
+            <button class="btn primary" id="btnSeq">顺序访问 32 次</button>
+          </div>
+        </div>
+        <div class="verdict info" id="accVerdict">
+          同一行内的访问只算一次 miss —— 这就是缓存行的意义。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：遍历顺序
+     ================================================================== -->
+<section class="view" id="view-trav">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>矩阵尺寸</div>
+        <div class="card-body">
+          <div class="field">
+            <label>边长 N（N×N 矩阵）<span class="val" id="matSizeVal">64</span></label>
+            <input type="range" id="matSizeRange" min="0" max="4" step="1" value="2">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnCompare">重新对比</button>
+          </div>
+          <div style="font-size:11px;color:var(--text-mute);margin-top:8px;line-height:1.6">
+            缓存固定 L1 大小 <strong>4 KB</strong>，4 路。
+            矩阵超过缓存时，遍历顺序的差别才会显现。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>两种顺序的结果</div>
+        <div class="trav-compare" id="travCompare"></div>
+        <div class="verdict warn" id="travVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>失效类型分布</div>
+        <div class="miss-bar" id="rowMissBar"></div>
+        <div style="padding:0 14px 4px;font-size:10px;color:var(--text-mute)">↑ 按行遍历</div>
+        <div class="miss-bar" id="colMissBar"></div>
+        <div style="padding:0 14px 8px;font-size:10px;color:var(--text-mute)">↑ 按列遍历</div>
+        <div class="legend" style="padding:0 14px 10px">
+          <div class="item"><span class="sw" style="background:#16a34a"></span>命中</div>
+          <div class="item"><span class="sw" style="background:#94a3b8"></span>冷启动</div>
+          <div class="item"><span class="sw" style="background:#dc2626"></span>冲突</div>
+          <div class="item"><span class="sw" style="background:#d97706"></span>容量</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>按行遍历的访问轨迹
+          <span class="hint">绿=命中 红=未命中</span>
+        </div>
+        <div class="matrix-wrap" id="rowMatrix"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>按列遍历的访问轨迹
+          <span class="hint">同样的数据，完全不同的图案</span>
+        </div>
+        <div class="matrix-wrap" id="colMatrix"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：冲突与伪共享
+     ================================================================== -->
+<section class="view" id="view-conflict">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>冲突失效</div>
+        <div class="card-body">
+          <div class="field">
+            <label>指针个数 <span class="val" id="ptrVal">4</span></label>
+            <input type="range" id="ptrRange" min="2" max="8" step="1" value="4">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnConflict">跑一遍</button>
+          </div>
+          <div style="font-size:11px;color:var(--text-mute);margin-top:8px;line-height:1.6">
+            所有指针都指向<strong>同一个缓存组</strong>的不同行。
+            缓存再大也没用，只看相联度够不够。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>相联度对比
+          <span class="hint" id="confHint">—</span>
+        </div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th class="num">相联度</th><th class="num">命中率</th><th class="num">冲突失效</th><th>结论</th></tr></thead>
+            <tbody id="confBody"></tbody>
+          </table>
+        </div>
+        <div class="verdict warn" id="confVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>伪共享</div>
+        <div class="card-body">
+          <div class="field">
+            <label>线程数 <span class="val" id="fsThreadsVal">2</span></label>
+            <input type="range" id="fsThreadsRange" min="0" max="1" step="1" value="0">
+          </div>
+          <div class="field">
+            <label>每线程写次数 <span class="val" id="fsIterVal">20</span></label>
+            <input type="range" id="fsIterRange" min="0" max="3" step="1" value="1">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnFS">对比两种布局</button>
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>布局</th><th class="num">失效</th><th class="num">行传输</th><th class="num">每写传输</th></tr></thead>
+            <tbody id="fsBody"></tbody>
+          </table>
+        </div>
+        <div class="verdict warn" id="fsVerdict">—</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>同一缓存组里的指针
+          <span class="hint" id="setDetail">—</span>
+        </div>
+        <div class="set-grid" id="confSetGrid"></div>
+        <div class="verdict info" id="confSetVerdict">
+          这些行全部映射到组 0。相联度不够时，它们轮转着互相踢。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>两种内存布局
+          <span class="hint">伪共享的根源</span>
+        </div>
+        <div style="padding:12px 14px">
+          <div style="font-size:11px;font-weight:700;color:#991b1b;margin-bottom:6px">
+            同一行（伪共享）
+          </div>
+          <div style="display:flex;border:2px solid #dc2626;border-radius:4px;overflow:hidden;margin-bottom:12px">
+            <div style="flex:1;padding:6px;text-align:center;background:#fef2f2;font-family:var(--mono);font-size:10px;border-right:1px dashed #fca5a5">
+              counter[0]<br><span style="color:#991b1b">线程 0 写</span>
+            </div>
+            <div style="flex:1;padding:6px;text-align:center;background:#fef2f2;font-family:var(--mono);font-size:10px">
+              counter[1]<br><span style="color:#991b1b">线程 1 写</span>
+            </div>
+          </div>
+          <div style="font-size:10px;color:var(--text-mute);margin-bottom:14px;line-height:1.6">
+            两个计数器挤在同一个 64 字节行里。任一线程写，整行都要被抢走，另一核的副本作废。
+          </div>
+
+          <div style="font-size:11px;font-weight:700;color:#15803d;margin-bottom:6px">
+            各占一行（pad 到 64 字节）
+          </div>
+          <div style="display:flex;gap:8px">
+            <div style="flex:1;border:2px solid #16a34a;border-radius:4px;padding:6px;text-align:center;background:#f0fdf4;font-family:var(--mono);font-size:10px">
+              行 0<br><span style="color:#15803d">线程 0</span>
+            </div>
+            <div style="flex:1;border:2px solid #16a34a;border-radius:4px;padding:6px;text-align:center;background:#f0fdf4;font-family:var(--mono);font-size:10px">
+              行 1<br><span style="color:#15803d">线程 1</span>
+            </div>
+          </div>
+          <div style="font-size:10px;color:var(--text-mute);margin-top:8px;line-height:1.6">
+            各占一行，写自己的行互不干扰。代价是浪费一些内存。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>伪共享下的传输轨迹
+          <span class="hint" id="fsHint">—</span>
+        </div>
+        <div style="max-height:300px;overflow-y:auto" id="fsTrace">
+          <div style="padding:10px 14px;color:var(--text-mute);font-size:11.5px">
+            点「对比两种布局」看每一次缓存行是怎么被抢走的。
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="doc">
+    <h2>一、这一层为什么存在</h2>
+    <p>
+      CPU 主频 3 GHz，一个周期 0.33 纳秒。而内存的一次访问要 200 个周期 ——
+      如果每个指令都等内存，CPU 有 99.5% 的时间在发呆。
+    </p>
+    <p>
+      缓存的全部意义就是<strong>把这 99.5% 的等待变成命中</strong>。
+      代价是容量有限，所以要分层。
+    </p>
+
+    <div class="tip">
+      L1 只要 4 个周期，DRAM 要 200 个周期 —— <strong>相差 50 倍</strong>。
+      这个倍数就是本项目所有结论的根源。
+    </div>
+
+    <h2>二、一次访存怎么被拆开</h2>
+    <p>
+      地址不是整体比对的，而是拆成三段：
+    </p>
+    <pre><code>地址 5192（字节）
+├─ offset  5192 % 64 =  8    → 行内第 8 个字节
+├─ set     (5192 / 64) % 64 = 17   → 落到第 17 组
+└─ tag     5192 / 64 / 64 =  1     → 组内标记</code></pre>
+    <p>
+      这样做的意义：<strong>比较 tag 只要比几十位，不用比整个地址</strong>；
+      offset 根本不需要参与比较 —— 同一行内换个字节，也是同一次缓存命中。
+    </p>
+
+    <h3>缓存行 64 字节是为什么</h3>
+    <p>
+      因为 DRAM 的物理特性：一次传输要按 burst 来，64 字节正好是
+      8 次 8 字节传输。取一个字节和取一整行，成本几乎一样。
+    </p>
+    <p>
+      所以缓存的单位是「行」而不是「字节」。
+      这解释了本项目里那个 93.75% 的命中率：访问 16 个连续的 int32
+      （共 64 字节）只 miss 一次，其余 15 次全命中。
+    </p>
+
+    <h2>三、遍历顺序：同样的 O(n²)，差 12 倍</h2>
+
+    <h3>代码</h3>
+    <pre><code>// 按行（快）
+for (int i = 0; i < N; i++)
+  for (int j = 0; j < N; j++)
+    sum += a[i][j];
+
+// 按列（慢）
+for (int j = 0; j < N; j++)
+  for (int i = 0; i < N; i++)
+    sum += a[i][j];</code></pre>
+    <p>
+      访问次数完全一样，都是 N² 次。算法复杂度一模一样。
+    </p>
+
+    <h3>为什么差这么多</h3>
+    <p>
+      C 语言里二维数组按行存储，<code>a[i][j]</code> 的地址是
+      <code>base + (i*N + j)*4</code>。
+    </p>
+    <ul>
+      <li><strong>按行</strong>：j 递增 → 地址连续 → 每 16 个元素才换一行 → 命中率极高</li>
+      <li><strong>按列</strong>：i 递增 → 地址一次跳 N×4 字节 → 每次都在新的行上 → 几乎全 miss</li>
+    </ul>
+
+    <h3>本项目实测</h3>
+    <table class="tbl">
+      <thead><tr><th>矩阵</th><th class="num">按行命中率</th><th class="num">按列命中率</th><th class="num">延迟倍数</th></tr></thead>
+      <tbody>
+        <tr><td>32 × 32（4 KB）</td><td>高</td><td>高</td><td>1.00×</td></tr>
+        <tr><td>64 × 64（16 KB）</td><td>93.8%</td><td><strong>0.0%</strong></td><td><strong>12.31×</strong></td></tr>
+        <tr><td>128 × 128（64 KB）</td><td>高</td><td>0.0%</td><td>12.31×</td></tr>
+      </tbody>
+    </table>
+    <p>
+      32×32 的矩阵只有 4 KB，正好装得进 4 KB 的 L1 ——
+      这时两种顺序<strong>一样快</strong>。这就是最干净的证据：
+      <strong>这不是算法问题，纯粹是缓存问题。</strong>
+    </p>
+
+    <h3>怎么修</h3>
+    <p>
+      <strong>分块（tiling / blocking）</strong>：把矩阵切成能装进缓存的小块，
+      在块内按行遍历。
+    </p>
+    <pre><code>for (int ii = 0; ii < N; ii += B)
+  for (int jj = 0; jj < N; jj += B)
+    for (int i = ii; i < ii+B; i++)
+      for (int j = jj; j < jj+B; j++)
+        sum += a[i][j];</code></pre>
+    <p>
+      块大小 B 选得让 B×B×4 字节 ≤ L1 容量。这样每个块只加载一次，
+      块内全是命中。
+    </p>
+
+    <h2>四、冲突失效：缓存大也没用的情形</h2>
+
+    <h3>场景</h3>
+    <p>
+      假设缓存 1 KB、直接映射（1 路），那就是 16 组、每组 1 行。
+      现在有 4 个指针，分别指向 4 个结构体，地址间隔恰好是 1024 字节：
+    </p>
+    <pre><code>ptr[0] → 0x0000
+ptr[1] → 0x0400   (1024)
+ptr[2] → 0x0800   (2048)
+ptr[3] → 0x0C00   (3072)</code></pre>
+    <p>
+      它们的组号全是 0（因为 1024/64 = 16，16 % 16 = 0）。
+    </p>
+
+    <h3>结果</h3>
+    <p>
+      本项目实测：16 次访问里 4 次冷启动 miss + <strong>12 次冲突 miss</strong>，
+      命中率 <strong>0%</strong>。
+    </p>
+    <p>
+      缓存明明只用了 4/16 的组，却装不下 4 个元素 ——
+      因为它们全挤在同一个组里。
+    </p>
+
+    <h3>相联度是硬门槛，不是渐变</h3>
+    <p>
+      这是本轮最反直觉的一个发现：
+    </p>
+    <table class="tbl">
+      <thead><tr><th class="num">相联度</th><th class="num">命中率</th><th>原因</th></tr></thead>
+      <tbody>
+        <tr><td>1 路</td><td>0%</td><td>4 个元素抢 1 个槽</td></tr>
+        <tr><td>2 路</td><td><strong>0%</strong></td><td>4 个元素抢 2 个槽，LRU 每次都踢掉下一个要用的</td></tr>
+        <tr><td>4 路</td><td>75%</td><td>刚好装下，只有冷启动 miss</td></tr>
+      </tbody>
+    </table>
+    <p>
+      我一开始以为 2 路能缓解到 50%。<strong>实际是 0%</strong> ——
+      4 个元素在 2 个槽里轮转，LRU 的策略恰好每次淘汰「下一个要用的」，
+      这就是<strong>抖动（thrashing）</strong>。
+    </p>
+    <p>
+      所以相联度必须<strong>达到或超过冲突元素数</strong>才有效。
+      真实 CPU 用 8-16 路，就是为了让这个门槛足够高。
+    </p>
+
+    <h2>五、伪共享：多核互相踢缓存行</h2>
+
+    <h3>场景</h3>
+    <pre><code>struct { long a; long b; } counters;
+// 线程 0 写 counters.a
+// 线程 1 写 counters.b</code></pre>
+    <p>
+      两个线程写的是<strong>不同的变量</strong>，逻辑上完全无冲突。
+      但它们在同一个 64 字节缓存行里。
+    </p>
+
+    <h3>发生了什么</h3>
+    <p>
+      MESI 协议规定：写一个行必须先拿到<strong>独占（Exclusive）</strong>状态。
+      线程 0 写 a → 整行归核 0；线程 1 写 b → 必须先把整行从核 0 抢过来，
+      核 0 的副本作废。然后线程 0 再写，又要抢回来。
+    </p>
+    <p>
+      每一对交替的写，都是一次缓存行传输。
+    </p>
+
+    <h3>本项目实测</h3>
+    <table class="tbl">
+      <thead><tr><th>布局</th><th class="num">写入次数</th><th class="num">失效</th><th class="num">行传输</th></tr></thead>
+      <tbody>
+        <tr><td>同一行</td><td>40</td><td><strong>39</strong></td><td><strong>40</strong></td></tr>
+        <tr><td>各占一行</td><td>40</td><td>0</td><td>2</td></tr>
+      </tbody>
+    </table>
+    <p>
+      <strong>工作量完全一样，缓存行传输差 20 倍。</strong>
+    </p>
+    <p>
+      注意失效次数是 39 而不是 20：因为写是严格交替的，
+      <strong>每一次都要换线程</strong>，所以除第一次外每次写都失效。
+      这个数字我一开始也算错了 —— 以为是「每轮一次」。
+    </p>
+
+    <h3>怎么修</h3>
+    <pre><code>// 方案 1：padding（传统做法）
+struct {
+  long a;
+  char pad[56];   // 补到 64 字节
+  long b;
+} counters;
+
+// 方案 2：编译器的 alignas
+struct {
+  alignas(64) long a;
+  alignas(64) long b;
+} counters;
+
+// 方案 3：语言自带
+// Java: @Contended
+// C++17: std::hardware_destructive_interference_size</code></pre>
+    <p>
+      代价是浪费内存（每个计数器占一整行）。
+      所以只在这种<strong>高频写的竞争点</strong>上才值得。
+    </p>
+
+    <h2>六、这个项目和现有项目的关系</h2>
+    <table class="tbl">
+      <thead><tr><th>项目</th><th>讲的是</th></tr></thead>
+      <tbody>
+        <tr><td>02 操作系统</td><td>虚拟内存、页面置换（内存到磁盘这一层）</td></tr>
+        <tr><td>10 体系结构与汇编</td><td>乱序执行、流水线（指令级并行）</td></tr>
+        <tr><td>15 存储引擎</td><td>缓冲池、B+树、LSM（内存到磁盘这一层）</td></tr>
+        <tr><td><strong>16 缓存层级</strong></td><td><strong>CPU 到内存这一层</strong></td></tr>
+      </tbody>
+    </table>
+    <p>
+      02 和 15 都在讲「内存和磁盘之间」的缓存问题 ——
+      页面置换算法和缓冲池 LRU 本质是同一类东西。
+    </p>
+    <p>
+      这个项目把同样的逻辑<strong>往上一层</strong>：CPU 和内存之间。
+      三个层次的结构惊人地相似（容量小 → 快，容量大 → 慢），
+      但具体的坑不同：那一层怕的是页面抖动，这一层怕的是缓存行冲突和伪共享。
+    </p>
+
+    <h2>七、操作速查</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>看层级差距</td><td>层级页的阶梯图，L1 4 周期 vs DRAM 200 周期</td></tr>
+        <tr><td>看地址拆解</td><td>层级页输入 5192，看 tag/set/offset 怎么算</td></tr>
+        <tr><td>看组与槽</td><td>层级页调相联度，点访问按钮看哪个槽被踢</td></tr>
+        <tr><td>看遍历差距</td><td>遍历页选 64×64，看命中率 93.8% vs 0%</td></tr>
+        <tr><td>看「不是算法问题」</td><td>遍历页选 32×32，两者一样快</td></tr>
+        <tr><td>看冲突失效</td><td>冲突页指针数调 4，看相联度 1/2/4 的命中率</td></tr>
+        <tr><td>看伪共享</td><td>冲突页调线程数和写次数，对比两种布局</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<script src="js/algorithms/cache.js"></script>
+<script src="js/hier-page.js"></script>
+<script src="js/trav-page.js"></script>
+<script src="js/conflict-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

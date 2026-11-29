@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>计算机网络核心协议可视化</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<!-- ==================== 顶栏 ==================== -->
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">NET</span>
+    <span>计算机网络核心协议可视化</span>
+    <span class="sub">可靠传输 · TCP 连接 · 拥塞控制 · CSMA/CD</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="reliable">可靠传输</button>
+    <button class="tab" data-view="tcp">TCP 连接</button>
+    <button class="tab" data-view="congestion">拥塞控制</button>
+    <button class="tab" data-view="csma">CSMA/CD</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：可靠传输协议
+     ================================================================== -->
+<section class="view active" id="view-reliable">
+  <div class="layout">
+
+    <!-- 左栏 -->
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>可靠传输协议</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择协议</label>
+            <select id="relProto">
+              <option value="sw">停等协议 Stop-and-Wait</option>
+              <option value="gbn" selected>后退 N 帧 GBN</option>
+              <option value="sr">选择重传 SR</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>协议说明</label>
+            <div class="desc-box" id="relDesc"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>模拟参数
+          <span class="hint">改动后立即重跑</span>
+        </div>
+        <div class="card-body">
+          <div class="field">
+            <label>待发送分组数</label>
+            <input type="number" id="relN" value="6" min="2" max="12">
+          </div>
+          <div class="field">
+            <label>发送窗口 <span class="val" id="relWinVal">3</span></label>
+            <input type="range" id="relWin" min="1" max="5" value="3">
+          </div>
+          <div class="field">
+            <label>丢弃第几次数据发送 <span class="hint inline">0 = 不丢</span></label>
+            <input type="number" id="relDropData" value="0" min="0" max="20">
+          </div>
+          <div class="field">
+            <label>丢弃第几次 ACK 发送 <span class="hint inline">0 = 不丢</span></label>
+            <input type="number" id="relDropAck" value="0" min="0" max="20">
+          </div>
+          <div class="note-line" id="relSrNote" style="display:none">
+            SR 的窗口上限是序号空间的一半，留出一半序号用来区分「新分组」与「重传分组」。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="relSpeedVal">62%</span></label>
+            <input type="range" id="relSpeedRange" min="1" max="100" value="62">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="relRun">开始</button>
+            <button class="btn" id="relStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="relReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>三种协议对比</div>
+        <div class="card-body" id="relCompare"></div>
+      </div>
+    </div>
+
+    <!-- 右栏 -->
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>传输时序图
+          <span class="hint" id="relHint">尚未开始</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="relCanvas"></canvas>
+        </div>
+        <div class="queue-strip">
+          <span class="qlabel">发送窗口</span>
+          <span id="relWindow" class="seq-box"></span>
+          <span class="qlabel" style="margin-left:14px">接收期望</span>
+          <span class="chip" id="relRecvExp">0</span>
+          <span class="qlabel" style="margin-left:14px" id="relRecvBuf">接收方不设缓存</span>
+          <span class="qlabel" style="margin-left:auto" id="relProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>传输统计</div>
+        <div class="stats">
+          <div class="stat"><div class="k">数据发送次数</div><div class="v" id="relStData">—</div></div>
+          <div class="stat"><div class="k">重传次数</div><div class="v warn" id="relStRetrans">—</div></div>
+          <div class="stat"><div class="k">总耗时（tick）</div><div class="v" id="relStTicks">—</div></div>
+          <div class="stat"><div class="k">交付上层</div><div class="v ok" id="relStDeliver">—</div></div>
+          <div class="stat"><div class="k">数据/ACK 丢失</div><div class="v danger" id="relStLost">—</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>过程记录
+          <span class="hint">按时间倒序，最新在最上面</span>
+        </div>
+        <div class="ev-log" id="relLog"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：TCP 连接管理
+     ================================================================== -->
+<section class="view" id="view-tcp">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>模拟阶段</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择过程</label>
+            <select id="tcpPhase">
+              <option value="both" selected>完整过程（握手 + 挥手）</option>
+              <option value="handshake">只看三次握手</option>
+              <option value="teardown">只看四次挥手</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>模拟丢包</label>
+            <select id="tcpDrop">
+              <option value="0" selected>不丢包</option>
+              <option value="1">丢第 1 个（SYN）</option>
+              <option value="2">丢第 2 个（SYN+ACK）</option>
+              <option value="3">丢第 3 个（最终 ACK）</option>
+            </select>
+          </div>
+          <div class="note-line" id="tcpDropNote">
+            丢第 3 个是最有意思的一种：服务器收不到确认，会超时重发 SYN+ACK，
+            客户端收到重复的 SYN+ACK 后再补一个 ACK —— 这正是「三次」不可减为「两次」的原因。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="tcpSpeedVal">58%</span></label>
+            <input type="range" id="tcpSpeedRange" min="1" max="100" value="58">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="tcpRun">开始</button>
+            <button class="btn" id="tcpStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="tcpReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>客户端状态迁移</div>
+        <div class="st-path" id="tcpClientPath"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>服务器状态迁移</div>
+        <div class="st-path" id="tcpServerPath"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>统计</div>
+        <div class="stats">
+          <div class="stat"><div class="k">报文段总数</div><div class="v" id="tcpStMessages">—</div></div>
+          <div class="stat"><div class="k">重传</div><div class="v warn" id="tcpStRetrans">—</div></div>
+          <div class="stat"><div class="k">丢失</div><div class="v danger" id="tcpStLost">—</div></div>
+          <div class="stat"><div class="k">总耗时</div><div class="v" id="tcpStTicks">—</div></div>
+          <div class="stat"><div class="k">终态 C/S</div><div class="v small" id="tcpStState">—</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>连接建立与释放时序图
+          <span class="hint" id="tcpHint">尚未开始</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="tcpCanvas"></canvas>
+        </div>
+        <div class="queue-strip">
+          <span class="qlabel">当前报文段</span>
+          <span class="chip" id="tcpSegCur">—</span>
+          <span class="qlabel" style="margin-left:auto" id="tcpProgress">0 / 0</span>
+        </div>
+        <div class="legend">
+          <span class="item"><span class="sw" style="background:#4f6ef7"></span>SYN 建连</span>
+          <span class="item"><span class="sw" style="background:#10b981"></span>ACK 确认</span>
+          <span class="item"><span class="sw" style="background:#8b5cf6"></span>FIN 释放</span>
+          <span class="item"><span class="sw" style="background:#f59e0b"></span>超时重传</span>
+          <span class="item"><span class="sw" style="background:#ef4444"></span>丢失</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>结论</div>
+        <div id="tcpVerdict" class="verdict">点击「开始」，逐步观察 TCP 报文的来回与状态迁移。</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>报文段清单
+          <span class="hint">#n 为编号，↻ 表示重传</span>
+        </div>
+        <div class="seg-list" id="tcpSegList"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：拥塞控制与流量控制
+     ================================================================== -->
+<section class="view" id="view-congestion">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>网络事件情景</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择场景</label>
+            <select id="cgScenario">
+              <option value="none" selected>理想情况（不丢包）</option>
+              <option value="timeout">第 6 轮超时</option>
+              <option value="dup3">第 3 轮收到三个重复确认</option>
+              <option value="mix">先超时、后快恢复（混合）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>初始 ssthresh 阈值</label>
+            <input type="number" id="cgSsthresh" value="8" min="2" max="64">
+          </div>
+          <div class="field">
+            <label>模拟轮数（RTT）</label>
+            <input type="number" id="cgRounds" value="20" min="6" max="40">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>流量控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>接收方通告窗口 rwnd</label>
+            <input type="number" id="cgRwnd" value="12" min="1" max="64">
+          </div>
+          <div class="check-line">
+            <input type="checkbox" id="cgShrink">
+            <label for="cgShrink">模拟接收方在第 5 轮把 rwnd 收到 4</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="cgSpeedVal">60%</span></label>
+            <input type="range" id="cgSpeedRange" min="1" max="100" value="60">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="cgRun">开始</button>
+            <button class="btn" id="cgStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="cgReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>总体统计</div>
+        <div class="stats">
+          <div class="stat"><div class="k">峰值 cwnd</div><div class="v" id="cgStMax">—</div></div>
+          <div class="stat"><div class="k">超时次数</div><div class="v danger" id="cgStTimeout">—</div></div>
+          <div class="stat"><div class="k">快恢复次数</div><div class="v warn" id="cgStFast">—</div></div>
+          <div class="stat"><div class="k">末轮 cwnd</div><div class="v" id="cgStFinal">—</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>cwnd 演化曲线
+          <span class="hint" id="cgHint">尚未开始</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="cgCanvas"></canvas>
+        </div>
+        <div class="legend">
+          <span class="item"><span class="sw" style="background:#10b981"></span>慢启动（翻倍）</span>
+          <span class="item"><span class="sw" style="background:#4f6ef7"></span>拥塞避免（加一）</span>
+          <span class="item"><span class="sw" style="background:#f59e0b"></span>ssthresh 阈值</span>
+          <span class="item"><span class="sw" style="background:#14b8a6"></span>rwnd 接收窗口</span>
+          <span class="item" style="margin-left:auto" id="cgProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>发送窗口尺
+          <span class="hint">谁小听谁的</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="cgWinCanvas"></canvas>
+        </div>
+        <div class="stats" style="border-top:1px solid var(--border)">
+          <div class="stat"><div class="k">cwnd 拥塞窗口</div><div class="v" id="cgNowCwnd">—</div></div>
+          <div class="stat"><div class="k">ssthresh 阈值</div><div class="v warn" id="cgNowSs">—</div></div>
+          <div class="stat"><div class="k">rwnd 接收窗口</div><div class="v" id="cgNowRwnd">—</div></div>
+          <div class="stat"><div class="k">有效窗口</div><div class="v ok" id="cgNowEff">—</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>当前阶段</div>
+        <div class="phase-box" id="cgPhaseBox"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>逐轮说明</div>
+        <div class="ev-log" id="cgLog"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：CSMA/CD
+     ================================================================== -->
+<section class="view" id="view-csma">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>总线场景</div>
+        <div class="card-body">
+          <div class="field">
+            <label>站点数量 <span class="val" id="csmaCountVal">2</span></label>
+            <input type="range" id="csmaCount" min="2" max="6" value="2">
+          </div>
+          <div class="field">
+            <label>发送时机</label>
+            <select id="csmaPreset">
+              <option value="simultaneous" selected>所有站点同时就绪</option>
+              <option value="staggered">错峰就绪（观察无冲突）</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>退避取值方式</div>
+        <div class="card-body">
+          <div class="field">
+            <label>随机数来源</label>
+            <select id="csmaBackoff">
+              <option value="rng" selected>伪随机（可复现）</option>
+              <option value="zero">恒取 0（极端情况）</option>
+              <option value="script">按脚本取值</option>
+            </select>
+          </div>
+          <div class="field" id="csmaSeedWrap">
+            <label>随机种子</label>
+            <input type="number" id="csmaSeed" value="7" min="1">
+          </div>
+          <div class="field" id="csmaScriptWrap" style="display:none">
+            <label>退避脚本（逗号分隔）</label>
+            <input type="text" id="csmaScript" value="0,1,1,0,2,3">
+          </div>
+          <div class="note-line">
+            恒取 0 时两站会一直撞车，直到各自连续冲突 16 次后放弃该帧 ——
+            这正是「必须随机退避」的反面教材。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="csmaSpeedVal">55%</span></label>
+            <input type="range" id="csmaSpeedRange" min="1" max="100" value="55">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="csmaRun">开始</button>
+            <button class="btn" id="csmaStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="csmaReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>统计</div>
+        <div class="stats">
+          <div class="stat"><div class="k">冲突总次数</div><div class="v danger" id="csmaStCollisions">—</div></div>
+          <div class="stat"><div class="k">发送成功</div><div class="v ok" id="csmaStDone">—</div></div>
+          <div class="stat"><div class="k">放弃帧的站点</div><div class="v small" id="csmaStDrop">—</div></div>
+          <div class="stat"><div class="k">单个站点最多冲突</div><div class="v warn" id="csmaStMax">—</div></div>
+          <div class="stat"><div class="k">信道利用率</div><div class="v" id="csmaStUtil">—</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>时隙状态图
+          <span class="hint" id="csmaHint">尚未开始</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="csmaCanvas"></canvas>
+        </div>
+        <div class="queue-strip">
+          <span class="qlabel" style="margin-left:auto" id="csmaProgress">0 / 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>退避窗口随冲突次数的变化
+          <span class="hint">当前最高冲突次数用红柱标出</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="csmaWinCanvas"></canvas>
+        </div>
+        <div class="card-body" style="border-top:1px solid var(--border);font-size:12px;color:var(--text-dim);line-height:1.65">
+          第 n 次冲突后从 <code>[0, 2<sup>min(n,10)</sup> − 1]</code> 中随机取退避值。
+          指数增长让各站的等待时间迅速分散开；到 n = 10 时窗口锁死在 1024，
+          避免无限膨胀导致等待过久。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>事件记录</div>
+        <div class="ev-log" id="csmaLog"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图五：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="doc card">
+    <div class="card-body" style="padding:22px 26px">
+
+      <h2><span class="mark" style="width:22px;height:22px;font-size:9px">NET</span>计算机网络核心协议可视化</h2>
+      <p>
+        这是一个把计算机网络里最抽象的几个协议「跑起来给人看」的教学模拟器，覆盖
+        <strong>可靠传输、连接管理、拥塞控制、介质访问控制</strong> 四条主线。
+        和常见的同类工具不同，它<strong>不依赖任何网络资源与第三方库</strong>——
+        全部图表由原生 Canvas 自绘，双击即用，断网也能跑。
+      </p>
+
+      <h2>一、可靠传输：为什么要有窗口和重传</h2>
+      <p>数据在信道上会丢失，接收方必须让发送方知道「收到了」或「没收到」，于是有了确认与重传。三种机制的差别在于「一次能发多少」和「丢了重发多少」。</p>
+      <table class="tbl">
+        <thead><tr><th>协议</th><th>发送窗口</th><th>确认方式</th><th>接收方缓存</th><th>超时重发</th></tr></thead>
+        <tbody>
+          <tr><td>停等协议</td><td>1</td><td>逐个确认</td><td>不需要</td><td>只重发当前这一个</td></tr>
+          <tr><td>后退 N 帧 GBN</td><td>&gt; 1</td><td>累积确认</td><td>不需要（乱序直接丢）</td><td>整个窗口全部重发</td></tr>
+          <tr><td>选择重传 SR</td><td>&gt; 1</td><td>逐个确认</td><td>需要，缓存乱序分组</td><td>只重发丢失的那一个</td></tr>
+        </tbody>
+      </table>
+      <div class="tip">
+        <strong>可以亲手验证一件事：</strong>把「丢弃第 1 次数据发送」打开，再依次切换三种协议，
+        对比右上角的「数据发送次数」。丢一个分组，GBN 要把整个窗口重发一遍，
+        SR 却只需重发那一个 —— 这就是 SR 更复杂所换来的收益。
+      </div>
+      <p>
+        本模拟把时间离散成 tick，单程传播时延为 1 tick，所以「数据过去 + 确认回来」至少耗时 2 tick。
+        第 0 帧是初始状态，第 t 帧描述「第 t 个时间单位结束后」的系统状态。
+      </p>
+
+      <h2>二、TCP 连接管理：三次握手与四次挥手</h2>
+      <p>序号约定：SYN 与 FIN 各消耗一个序号，纯 ACK 不消耗。初始序号取客户端 100、服务器 300，于是每个报文段的 seq/ack 都可以手工推演：</p>
+      <table class="tbl">
+        <thead><tr><th>#</th><th>方向</th><th>标志</th><th>seq</th><th>ack</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>客户端 → 服务器</td><td>SYN</td><td>100</td><td>—</td><td>请求建立连接，同步自己的初始序号</td></tr>
+          <tr><td>2</td><td>服务器 → 客户端</td><td>SYN+ACK</td><td>300</td><td>101</td><td>同意连接，同时同步自己的初始序号</td></tr>
+          <tr><td>3</td><td>客户端 → 服务器</td><td>ACK</td><td>101</td><td>301</td><td>确认收到，双方进入 ESTABLISHED</td></tr>
+          <tr><td>4</td><td>客户端 → 服务器</td><td>FIN+ACK</td><td>101</td><td>301</td><td>客户端没有数据要发了，请求关闭</td></tr>
+          <tr><td>5</td><td>服务器 → 客户端</td><td>ACK</td><td>301</td><td>102</td><td>服务器先确认，此时处于半关闭</td></tr>
+          <tr><td>6</td><td>服务器 → 客户端</td><td>FIN+ACK</td><td>301</td><td>102</td><td>服务器也发完了，请求关闭</td></tr>
+          <tr><td>7</td><td>客户端 → 服务器</td><td>ACK</td><td>102</td><td>302</td><td>客户端确认，进入 TIME_WAIT</td></tr>
+        </tbody>
+      </table>
+
+      <div class="tip">
+        <strong>为什么必须是三次，不能是两次？</strong>
+        把「丢第 3 个报文段」打开跑一遍就明白了：服务器迟迟收不到最终确认，会超时重发
+        SYN+ACK；客户端收到重复的 SYN+ACK 后再补一个 ACK。若只有两次握手，
+        服务器一旦收不到确认就无从判断「客户端到底收到我的 SYN+ACK 没有」，
+        只能盲目认为连接已建立，从而为早已失效的请求白白占用资源。
+      </div>
+
+      <div class="tip">
+        <strong>为什么最后要等 2MSL？</strong>
+        TIME_WAIT 的两个作用：一是保证最后那个 ACK 万一丢了，对方重发的 FIN 还能被响应；
+        二是让本次连接遗留的旧报文段在网络中自然消散，不会串到之后的新连接里去。
+      </div>
+
+      <h2>三、拥塞控制与流量控制</h2>
+      <p>两者都在限制「一次能发多少」，但出发点完全不同：</p>
+      <ul>
+        <li><strong>拥塞控制</strong>看的是<strong>网络</strong>——用 cwnd 探测链路能承受多少，避免把网络压垮；</li>
+        <li><strong>流量控制</strong>看的是<strong>对方</strong>——用 rwnd 通告接收方还剩多少缓存，避免把接收方压垮。</li>
+      </ul>
+      <p>实际发送量取二者较小值：<code>有效窗口 = min(cwnd, rwnd)</code>。</p>
+
+      <h3>cwnd 的四个阶段</h3>
+      <table class="tbl">
+        <thead><tr><th>阶段</th><th>增长/调整方式</th><th>触发条件</th></tr></thead>
+        <tbody>
+          <tr><td>慢启动</td><td>每经过一个 RTT 翻倍</td><td>连接刚开始，或超时之后</td></tr>
+          <tr><td>拥塞避免</td><td>每经过一个 RTT 加 1（线性）</td><td>cwnd 达到 ssthresh</td></tr>
+          <tr><td>超时</td><td>ssthresh 减半，cwnd 打回 1</td><td>计时器超时，判定严重拥塞</td></tr>
+          <tr><td>快重传 + 快恢复</td><td>ssthresh 减半，cwnd = ssthresh，不回到 1</td><td>收到三个重复确认</td></tr>
+        </tbody>
+      </table>
+      <div class="tip">
+        <strong>快恢复相对超时的价值：</strong>超时要回到 cwnd = 1，一切从头开始慢启动；
+        而三个重复确认只说明「个别报文丢了」，网络整体还通畅，所以 cwnd 只降到阈值的一半。
+        把场景分别设成「第 6 轮超时」和「第 3 轮三个重复确认」，对比曲线的恢复速度就一目了然。
+      </div>
+      <p>
+        本实现采用「不越界」的慢启动写法：翻倍时若会超过 ssthresh 就直接取 ssthresh。
+        真实 TCP 由 ACK 到达节奏决定，可能小幅越过阈值，但教学上这种写法边界清晰、可逐轮推演。
+      </p>
+
+      <h2>四、CSMA/CD 与二进制指数退避</h2>
+      <p>多个站点共用一条总线，同一时刻只能有一个发送。之所以能「先听后发、边发边听」，靠的是三条规则：</p>
+      <ol>
+        <li><strong>载波监听</strong>：发送前先听，信道忙就等待；而且要等信道空闲后才开始倒计时，
+            信道一旦被占用就必须停下来 —— 这一点在时隙图里看得很清楚。</li>
+        <li><strong>冲突检测</strong>：两个以上站点在同一时隙开始发送就撞车，双方立即停止并发送强化干扰信号。</li>
+        <li><strong>二进制指数退避</strong>：第 n 次冲突后，从 <code>[0, 2<sup>min(n,10)</sup> − 1]</code> 里随机取一个 k，等 k 个空闲时隙再重试。</li>
+      </ol>
+      <table class="tbl">
+        <thead><tr><th>冲突次数 n</th><th>1</th><th>2</th><th>3</th><th>5</th><th>10 及以上</th></tr></thead>
+        <tbody>
+          <tr><td>可选退避范围</td><td>0~1</td><td>0~3</td><td>0~7</td><td>0~31</td><td>0~1023（封顶）</td></tr>
+        </tbody>
+      </table>
+      <div class="tip">
+        <strong>把「恒取 0」试一次：</strong>两个站点每次都取 0，于是每次醒来都同时开抢，
+        从头撞到尾，直到各自连续冲突 16 次后放弃该帧。这组极端参数恰好说明了随机退避的必要性。
+      </div>
+
+      <h2>五、设计说明</h2>
+      <p>四个模块的算法全部写成 <strong>generator</strong>，逐步 <code>yield</code> 出「帧」：</p>
+      <pre><code>function* simulate(cfg) {
+  yield 初始帧;
+  while (还没结束) {
+    // 推进一步（到达 / 确认 / 超时 / 发送）
+    yield 这一帧的完整状态;
+  }
+  return 最终统计结果;
+}</code></pre>
+      <p>
+        好处是算法文件里<strong>没有任何 DOM 代码</strong>：同一份算法既能在浏览器里驱动动画，
+        也能被 Node 直接加载做自动化测试，支持暂停、单步、调速都无需改动算法本身。
+      </p>
+      <p>
+        为了让模拟完全可复现，丢包与退避取值都用「脚本」精确控制，而不是靠调用随机函数 ——
+        这样每一个期望值都能手工推演、逐项断言。
+      </p>
+
+      <h2>六、操作速查</h2>
+      <table class="tbl">
+        <tbody>
+          <tr><td>开始 / 暂停</td><td>逐帧推进协议过程</td></tr>
+          <tr><td>单步</td><td>只推进一帧，适合对着讲解逐步演示</td></tr>
+          <tr><td>改动参数</td><td>参数一改立刻重跑，不需要手动点重置</td></tr>
+          <tr><td>速度滑块</td><td>拉得越高单帧推进越多步，高速挡是真的快</td></tr>
+        </tbody>
+      </table>
+
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ==================== 脚本 ==================== -->
+<script src="js/util.js"></script>
+<script src="js/player.js"></script>
+<script src="js/algorithms/reliable.js"></script>
+<script src="js/algorithms/tcpconn.js"></script>
+<script src="js/algorithms/congestion.js"></script>
+<script src="js/algorithms/csma.js"></script>
+<script src="js/reliable-page.js"></script>
+<script src="js/tcp-page.js"></script>
+<script src="js/congestion-page.js"></script>
+<script src="js/csma-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

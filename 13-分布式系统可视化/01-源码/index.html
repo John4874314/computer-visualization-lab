@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>分布式系统可视化</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">DS</span>
+    <span>分布式系统可视化</span>
+    <span class="sub">选主 · 复制 · 分区 · 一致性</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="raft">选主与复制</button>
+    <button class="tab" data-view="cap">分区与 CAP</button>
+    <button class="tab" data-view="consist">一致性模型</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：选主与复制
+     ================================================================== -->
+<section class="view active" id="view-raft">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>集群控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>节点数 <span class="val" id="nodeCountVal">5</span></label>
+            <input type="range" id="nodeCountRange" min="3" max="5" step="1" value="5">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnRaftPlay">自动运行</button>
+            <button class="btn" id="btnRaftStep">单步</button>
+          </div>
+          <div class="btn-row" style="margin-top:8px">
+            <button class="btn" id="btnRaftReset">重置集群</button>
+          </div>
+          <div style="font-size:11px;color:var(--text-mute);margin-top:8px;line-height:1.55" id="raftStatus">
+            tick 0
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>客户端写入</div>
+        <div class="card-body">
+          <div class="field">
+            <label>键</label>
+            <input type="text" id="writeKey" value="x" maxlength="8">
+          </div>
+          <div class="field">
+            <label>值</label>
+            <input type="text" id="writeValue" value="1" maxlength="8">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnWrite">提交写入</button>
+          </div>
+        </div>
+        <div class="verdict info" id="writeVerdict">
+          写入只会发到 leader；没有 leader 或联系不上多数派时会被拒绝。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>状态机（已提交的值）</div>
+        <div class="tbl-wrap" style="max-height:200px;overflow-y:auto">
+          <table class="tbl">
+            <thead><tr><th>键</th><th>值</th><th>在哪些节点生效</th></tr></thead>
+            <tbody id="kvBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>集群状态
+          <span class="hint" id="raftHint">—</span>
+        </div>
+        <div class="nodes-grid" id="nodesGrid"></div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#c2410c"></span>Leader</div>
+          <div class="item"><span class="sw" style="background:#fbbf24"></span>Candidate</div>
+          <div class="item"><span class="sw" style="background:#e2e8f0"></span>Follower</div>
+          <div class="item"><span class="sw" style="background:#d1fae5"></span>已提交日志</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>事件流
+          <span class="hint" id="evCount">0 条</span>
+        </div>
+        <div class="events-box" id="eventsBox">
+          <div style="color:var(--text-mute);font-size:11.5px">点「单步」或「自动运行」开始。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：分区与 CAP
+     ================================================================== -->
+<section class="view" id="view-cap">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>分区场景</div>
+        <div class="card-body">
+          <div class="field">
+            <label>预设</label>
+            <select id="capPreset">
+              <option value="3-2">5 节点切成 3 / 2</option>
+              <option value="2-2-1">5 节点切成 2 / 2 / 1</option>
+              <option value="2-1">3 节点切成 2 / 1</option>
+              <option value="1-1-1">3 节点全部断开</option>
+            </select>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnCapApply">应用分区</button>
+            <button class="btn" id="btnCapHeal">恢复连通</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>CAP 三选二</div>
+        <div class="verdict warn" id="capVerdict">
+          网络分区发生时，<strong>一致性（C）</strong>和<strong>可用性（A）</strong>
+          只能保一个。分区感知系统（CP）选择保一致 —— 少数派一侧拒绝服务；
+          分区容忍但优先可用（AP）选择保可用 —— 少数派继续响应但可能读到旧值。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>本实现的选择</div>
+        <div class="verdict info">
+          这个项目模拟的是 <strong>CP 系统</strong>（Raft 风格）：
+          少数派一侧选不出 leader，写入直接被拒绝。
+          代价是那一侧完全不可用；收益是永远不会出现两个 leader 同时接受写入（脑裂）。
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>分区视图
+          <span class="hint" id="capHint">未分区</span>
+        </div>
+        <div style="padding:14px" id="capView">
+          <div style="color:var(--text-mute);font-size:12px">选择场景后点「应用分区」。</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>各分区的能力</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>分区</th><th class="num">节点数</th><th class="num">能选主</th><th class="num">能写入</th><th>说明</th></tr></thead>
+            <tbody id="capBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：一致性模型
+     ================================================================== -->
+<section class="view" id="view-consist">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>四种模型</div>
+        <div id="modelList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>选择场景</div>
+        <div class="card-body">
+          <div class="field">
+            <select id="histPreset">
+              <option value="fresh">读到最新值（三种模型都合法）</option>
+              <option value="stale">读到过期值（只有最终一致允许）</option>
+              <option value="ghost">读到从未写过的值（都不合法）</option>
+              <option value="causal">自己写的自己读不到（因果违反）</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>操作历史
+          <span class="hint" id="histHint">—</span>
+        </div>
+        <div id="histBox" style="max-height:260px;overflow-y:auto"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>判定结果</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>模型</th><th class="num">严格度</th><th class="num">判定</th><th>理由</th></tr></thead>
+            <tbody id="verdictBody"></tbody>
+          </table>
+        </div>
+        <div class="verdict info" id="consistVerdict">
+          严格度越高的模型要求越多。同一个操作历史可能在线性一致下非法，
+          但在最终一致下完全合法 —— 这不矛盾，只是标准不同。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="doc">
+    <h2>一、这个项目做了什么、没做什么</h2>
+    <p>
+      分布式系统这个题目很容易做不完。所以先划清边界：
+    </p>
+    <table class="tbl">
+      <thead><tr><th>做了</th><th>没做</th></tr></thead>
+      <tbody>
+        <tr><td>3-5 节点的集群模拟</td><td>真实网络通信</td></tr>
+        <tr><td>Raft 风格的选主与日志复制</td><td>持久化与快照</td></tr>
+        <tr><td>网络分区与脑裂演示</td><td>成员变更</td></tr>
+        <tr><td>四种一致性模型的判定</td><td>多数据中心 / 跨区域延迟</td></tr>
+      </tbody>
+    </table>
+    <div class="tip">
+      没做的那些不是不重要，而是<strong>在一张网页里讲不深</strong>。
+      硬塞进来只会变成「看起来什么都有、其实什么都不准」的半成品。
+    </div>
+
+    <h2>二、为什么需要选主</h2>
+    <p>
+      多个副本要保证数据一致，最直觉的办法是「所有副本都接受写」。
+      但这会立刻出问题：两个客户端同时向不同副本写同一个键，谁赢？
+    </p>
+    <p>
+      所以需要<strong>一个 leader</strong>：所有写都经过它，由它决定顺序。
+      其他副本只负责复制，不直接接受写。
+    </p>
+
+    <h3>Raft 的选主过程</h3>
+    <pre><code>1. 所有节点初始是 follower，各有一个随机超时（本项目错开成 5-11 tick）
+2. 某个 follower 超时 → 变 candidate，term + 1，给自己投票
+3. 它向其他节点发 RequestVote
+4. 其他节点若「本 term 还没投票」且「对方日志不比自己旧」，就把票给它
+5. 拿到多数派（n/2 + 1）票的 candidate 变 leader
+6. leader 定期发心跳（空 AppendEntries），重置其他人的超时</code></pre>
+
+    <h3>为什么不能选出两个 leader</h3>
+    <p>
+      关键在<strong>投票条件</strong>：每个节点在同一个 term 内<strong>只能投一票</strong>。
+      两个 candidate 要在同一个 term 当选，各自都需要多数派 ——
+      但两个多数派必然有交集，交集里那个节点不可能把票投给两个人。
+    </p>
+    <p>
+      数学上就是：<code>n/2 + 1 + n/2 + 1 &gt; n</code>，所以必然重叠。
+      这是 Raft 安全性的核心论证，本项目的测试断言了「同一 term 内最多一个 leader」。
+    </p>
+
+    <h2>三、日志复制</h2>
+    <pre><code>客户端写 → leader 追加到自己的日志（未提交）
+        → leader 通过 AppendEntries 复制给 followers
+        → 当多数派都持有该条日志时，leader 提交它（commitIndex 前移）
+        → 应用到状态机（kv）</code></pre>
+    <p>
+      「多数派持有才算提交」是安全的关键。如果只等一个 follower 确认就提交，
+      那个 follower 挂了、leader 也挂了，这条记录就可能丢失 ——
+      而客户端已经被告知写成功了。
+    </p>
+
+    <h3>日志冲突怎么解决</h3>
+    <p>
+      分区恢复后，旧 leader 可能带着一些未提交的日志回来。
+      新 leader 的 AppendEntries 会发现两边的日志在某个位置 term 不匹配，
+      于是<strong>截断 follower 的冲突部分，用 leader 的版本覆盖</strong>。
+    </p>
+    <p>
+      本项目实现了这个截断逻辑，测试里构造了「follower 有 2 条 leader 没有的旧日志」
+      的场景，验证它们被正确截断。
+    </p>
+
+    <h2>四、分区与 CAP</h2>
+    <p>CAP 定理说的是：分区发生时，一致性和可用性只能选一个。</p>
+    <table class="tbl">
+      <thead><tr><th>选择</th><th>行为</th><th>代价</th></tr></thead>
+      <tbody>
+        <tr><td>CP（保一致）</td><td>少数派一侧拒绝服务</td><td>那一侧完全不可用</td></tr>
+        <tr><td>AP（保可用）</td><td>少数派继续响应</td><td>可能读到旧值，甚至脑裂</td></tr>
+      </tbody>
+    </table>
+    <p>
+      本项目模拟的是 <strong>CP</strong>。当你把 5 个节点切成 3/2 时：
+    </p>
+    <ul>
+      <li>3 个节点那侧 ≥ 多数派（3），能选出 leader，能写入</li>
+      <li>2 个节点那侧 &lt; 多数派（3），选不出 leader，写入被拒绝</li>
+    </ul>
+    <p>
+      如果切成 2/2/1，<strong>没有任何一侧达到多数派</strong> ——
+      整个集群都无法写入。这看起来像「挂得彻底」，但它保证了一致性：
+      宁可拒绝服务，也不能让两个分区各写各的。
+    </p>
+
+    <h2>五、四种一致性模型</h2>
+    <table class="tbl">
+      <thead><tr><th>模型</th><th>要求</th><th>典型系统</th></tr></thead>
+      <tbody>
+        <tr><td>线性一致</td><td>读到的必须是最近一次已完成的写，与真实时间一致</td><td>etcd、Spanner</td></tr>
+        <tr><td>顺序一致</td><td>所有进程看到同一顺序，但不要求与真实时间对齐</td><td>部分内存模型</td></tr>
+        <tr><td>因果一致</td><td>有因果关系的操作有序，无因果的可乱序</td><td>MongoDB 因果会话</td></tr>
+        <tr><td>最终一致</td><td>不再有新写时最终收敛</td><td>DynamoDB、Cassandra（默认）</td></tr>
+      </tbody>
+    </table>
+
+    <h3>怎么判定</h3>
+    <p>
+      本项目用一个简单的判定器：给一串带时间戳的操作历史，按模型的严格度检查。
+    </p>
+    <table class="tbl">
+      <tbody>
+        <tr><td>线性一致</td><td>读的时间晚于某次写，就必须读到那次写的值</td></tr>
+        <tr><td>顺序一致</td><td>读到的值必须曾经被写过（不能凭空出现）</td></tr>
+        <tr><td>因果一致</td><td>自己写过的值、且中间没有别人覆盖，就必须读到自己写的</td></tr>
+        <tr><td>最终一致</td><td>不做检查</td></tr>
+      </tbody>
+    </table>
+    <p>
+      这个判定器是<strong>必要条件的近似</strong>，不是完整的一致性验证
+      （完整验证需要检查所有可能的线性化点，复杂度很高）。
+      它足以区分典型场景，但不要当成形式化证明工具。
+    </p>
+
+    <h2>六、操作速查</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>看选主</td><td>选主页点「自动运行」，观察超时→竞选→投票→当选</td></tr>
+        <tr><td>看复制</td><td>写入一个键，单步推进，看日志条变绿（已提交）</td></tr>
+        <tr><td>看分区</td><td>CAP 页选 3/2，看两侧能力表的差异</td></tr>
+        <tr><td>看脑裂</td><td>CAP 页选 2/2/1，两侧都选不出主</td></tr>
+        <tr><td>看一致性</td><td>一致性页切四个场景，看同一历史在不同模型下的判定</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<script src="js/algorithms/cluster.js"></script>
+<script src="js/raft-page.js"></script>
+<script src="js/cap-page.js"></script>
+<script src="js/consist-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

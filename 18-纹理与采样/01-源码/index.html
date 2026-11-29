@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>纹理与采样</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">TX</span>
+    <span>纹理与采样</span>
+    <span class="sub">过滤 · mipmap · UV 映射</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="filter">过滤与放大</button>
+    <button class="tab" data-view="mip">Mipmap</button>
+    <button class="tab" data-view="map">UV 映射</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：过滤与放大
+     ================================================================== -->
+<section class="view active" id="view-filter">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>场景</div>
+        <div class="card-body">
+          <div class="field">
+            <label>纹理频率</label>
+            <select id="freqSelect">
+              <option value="8">低（8×8 棋格，每格 32 texel）</option>
+              <option value="64" selected>高（64×64 棋格，每格 4 texel）</option>
+              <option value="128">极高（128×128 棋格，每格 2 texel）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>输出尺寸 <span class="val" id="sizeVal">256</span></label>
+            <input type="range" id="sizeRange" min="0" max="3" step="1" value="1">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnRenderFilter">重新渲染</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>放大时的三种过滤</div>
+        <div class="img-grid" id="upGrid"></div>
+        <div class="verdict warn" id="upVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>局部放大（看清真正的差别）</div>
+        <div class="zoom-wrap" id="zoomWrap"></div>
+        <div class="verdict info" id="zoomVerdict">
+          把画面中心的一小块放大 12 倍 —— 这样才能看清最近邻的方块和双线性的渐变。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>采样成本</div>
+        <div id="costBox"></div>
+        <div class="verdict info" id="costVerdict">—</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>缩小时会发生什么
+          <span class="hint" id="downHint">—</span>
+        </div>
+        <div class="card-body" style="font-size:11.5px;line-height:1.7">
+          把高频纹理缩小，一个屏幕像素会覆盖<strong>很多</strong> texel。
+          如果只采其中一个，就会漏掉整片区域 —— 这就是<strong>混叠</strong>。
+        </div>
+        <div class="img-grid" id="downGrid"></div>
+        <div class="verdict warn" id="downVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>误差对比（与超采样真值）</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>方法</th><th class="num">平均误差</th><th class="num">相对最好</th><th>说明</th></tr></thead>
+            <tbody id="errBody"></tbody>
+          </table>
+        </div>
+        <div class="verdict warn" id="errVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>为什么整比缩小时看不出差别</div>
+        <div class="card-body" style="font-size:11.5px;line-height:1.7">
+          把纹理从 256 缩到 <strong>32</strong>（整 8 倍）时，
+          双线性的误差会掉到 <strong>0</strong>。
+        </div>
+        <div class="verdict info" id="luckyVerdict">—</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：Mipmap
+     ================================================================== -->
+<section class="view" id="view-mip">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>Mipmap 链</div>
+        <div class="mip-chain" id="mipChain"></div>
+        <div class="legend" style="padding:0 14px 10px">
+          <div class="item"><span class="sw" style="background:#be185d"></span>当前选中的层</div>
+          <div class="item">点任意一层，看它被用在哪里</div>
+        </div>
+        <div class="verdict info" id="mipVerdict">
+          每一层是上一层的一半。整条链只多占 <strong>33%</strong> 内存。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>空间与计算开销</div>
+        <div class="stats" style="padding-top:0">
+          <div class="stat"><div class="k">原始纹理</div><div class="v small" id="memBase">—</div></div>
+          <div class="stat"><div class="k">含 mip 总计</div><div class="v small" id="memTotal">—</div></div>
+        </div>
+        <div class="stats" style="padding-top:0">
+          <div class="stat"><div class="k">空间倍数</div><div class="v small" id="memRatio">—</div></div>
+          <div class="stat"><div class="k">层数</div><div class="v small" id="memLevels">—</div></div>
+        </div>
+        <div class="verdict warn" id="memVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>LOD 是怎么算的</div>
+        <div class="card-body">
+          <div class="field">
+            <label>缩小倍数 <span class="val" id="lodScaleVal">4</span>×</label>
+            <input type="range" id="lodScaleRange" min="0" max="5" step="1" value="2">
+          </div>
+        </div>
+        <div id="lodCalc" style="padding:6px 14px 12px;font-family:var(--mono);font-size:11px;line-height:1.9"></div>
+        <div class="verdict info" id="lodVerdict">—</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>不使用 mip vs 使用 mip
+          <span class="hint">缩小到 1/8</span>
+        </div>
+        <div class="img-grid" id="mipCompare"></div>
+        <div class="verdict warn" id="mipCompareVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>强制用某一层采样
+          <span class="hint" id="forceHint">—</span>
+        </div>
+        <div class="card-body">
+          <div class="field">
+            <label>强制 LOD <span class="val" id="forceLodVal">0</span></label>
+            <input type="range" id="forceLodRange" min="0" max="7" step="1" value="0">
+          </div>
+        </div>
+        <div class="img-grid" id="forceGrid"></div>
+        <div class="verdict info" id="forceVerdict">
+          同一个缩小场景，强制用不同层采样 —— 能看到「太清晰（闪烁）」和「太模糊」两端。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>三线性 = 两层之间插值</div>
+        <div class="card-body" style="font-size:11.5px;line-height:1.75">
+          当 LOD 是 <strong>2.4</strong> 时，实际做法是：
+        </div>
+        <div class="uv-note">
+          <b>第 2 层</b> 双线性采样 × 0.6<br>
+          <b>第 3 层</b> 双线性采样 × 0.4<br>
+          两者相加 —— 这就是「三」线性的来源
+        </div>
+        <div class="verdict info" id="triVerdict">
+          所以三线性每像素要采 <strong>8</strong> 次（两层各 4 次），是最近邻的 8 倍。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：UV 映射
+     ================================================================== -->
+<section class="view" id="view-map">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>映射目标</div>
+        <div class="card-body">
+          <div class="field">
+            <label>几何形状</label>
+            <select id="shapeSelect">
+              <option value="plane">平面（最直观）</option>
+              <option value="sphere">球面（看挤压）</option>
+              <option value="cylinder">柱面</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>WRAP 模式</label>
+            <select id="wrapSelect">
+              <option value="repeat">repeat（平铺）</option>
+              <option value="clamp">clamp（钉住边缘）</option>
+              <option value="mirror">mirror（镜像）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>平铺次数 <span class="val" id="tileVal">1</span></label>
+            <input type="range" id="tileRange" min="0" max="3" step="1" value="0">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnApplyMap">应用</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>WRAP 模式对比</div>
+        <div class="img-grid" id="wrapGrid"></div>
+        <div class="verdict warn" id="wrapVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>球面的极点问题</div>
+        <div class="card-body" style="font-size:11.5px;line-height:1.75">
+          球面用经纬度参数化时，<strong>两极的像素会挤压到一整条纬线</strong>。
+        </div>
+        <div class="verdict warn" id="poleVerdict">—</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>映射结果
+          <span class="hint" id="mapHint">—</span>
+        </div>
+        <div style="padding:12px 14px;text-align:center">
+          <canvas id="mapCanvas" width="420" height="420"
+                  style="width:100%;max-width:420px;image-rendering:pixelated;
+                         border:2px solid #e2e8f0;border-radius:8px"></canvas>
+        </div>
+        <div class="uv-note" id="mapNote"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>UV 坐标是两维的「贴纸坐标」</div>
+        <div class="card-body" style="font-size:11.5px;line-height:1.75">
+          <div style="margin-bottom:8px">
+            UV 的每个分量都是 <strong>0 到 1</strong>，
+            表示「在纹理上从左边/上边走了多远」。
+          </div>
+          <div style="font-family:var(--mono);font-size:10.5px;
+                      color:var(--text-dim);line-height:1.9;
+                      background:#f8fafc;padding:8px 10px;border-radius:6px">
+            (0,0) ───────── (1,0)<br>
+            &nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│<br>
+            &nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;纹理&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│<br>
+            &nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│<br>
+            (0,1) ───────── (1,1)
+          </div>
+          <div style="margin-top:8px">
+            注意：<strong>v 轴向下</strong>（图像坐标），
+            这和数学坐标系相反 —— 也是常见 bug 来源。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>透视校正（为什么必须做）</div>
+        <div class="card-body" style="font-size:11.5px;line-height:1.75">
+          屏幕空间里 UV 是<strong>线性</strong>插值的，但真实的三维空间不是。
+        </div>
+        <div class="verdict warn" id="perspVerdict">
+          在斜面上直接线性插值 UV，纹理会「往远处挤」。
+          正确做法是插值 <code>u/w</code> 和 <code>1/w</code>，再相除还原。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="doc">
+    <h2>一、纹理要解决的核心问题</h2>
+    <p>
+      屏幕上有一个像素，它落在纹理上的位置<strong>几乎一定不是整数</strong>。
+    </p>
+    <pre><code>屏幕像素 (100, 200)
+→ UV (0.4312, 0.7834)
+→ 纹理像素 (110.4, 200.6)   ← 不是整数！</code></pre>
+    <p>
+      所以必须<strong>采样</strong> —— 而怎么采，就是纹理的全部技术内容。
+    </p>
+
+    <div class="tip">
+      本项目所有数字都是真的跑出来的：生成像素缓冲、与超采样真值比较误差。
+      没有一个是估算的。
+    </div>
+
+    <h2>二、三种过滤</h2>
+
+    <h3>最近邻（nearest）</h3>
+    <p>
+      直接取最接近的那个 texel，不插值。
+    </p>
+    <table class="tbl">
+      <thead><tr><th>优点</th><th>缺点</th></tr></thead>
+      <tbody>
+        <tr><td>最快（1 次采样）</td><td>放大出方块锯齿</td></tr>
+        <tr><td>不糊 —— 像素艺术必备</td><td>缩小严重混叠</td></tr>
+      </tbody>
+    </table>
+
+    <h3>双线性（bilinear）</h3>
+    <p>
+      取周围 4 个 texel，按距离加权平均。
+    </p>
+    <pre><code>c = c00·(1-fx)(1-fy) + c10·fx(1-fy)
+  + c01·(1-fx)fy   + c11·fx·fy</code></pre>
+    <p>
+      放大时平滑了，但<strong>缩小时仍然混叠</strong> ——
+      4 个点采不到一整片区域。
+    </p>
+
+    <h3>三线性（trilinear）</h3>
+    <p>
+      在相邻两层 mipmap 上各做一次双线性，再按层间小数插值。
+    </p>
+    <p>
+      每像素 <strong>8 次</strong>采样（两层各 4 次），是最近邻的 8 倍。
+    </p>
+
+    <h2>三、本项目实测的数字</h2>
+
+    <h3>放大：8×8 纹理 → 256×256</h3>
+    <p>
+      最近邻的粗糙度明显更高 —— 它的边界是陡峭的，相邻像素差大。
+      双线性把边界抹成渐变，所以粗糙度低，但代价是<strong>糊</strong>。
+    </p>
+    <p>
+      这里没有「谁更好」：像素艺术要最近邻，照片要双线性。
+    </p>
+
+    <h3>缩小：256×256 高频纹理 → 48×48（非整比）</h3>
+    <table class="tbl">
+      <thead><tr><th>方法</th><th class="num">平均误差</th><th class="num">相对最好</th></tr></thead>
+      <tbody>
+        <tr><td>最近邻（无 mip）</td><td><strong>124.1</strong></td><td>36.9×</td></tr>
+        <tr><td>双线性（无 mip）</td><td><strong>53.3</strong></td><td>15.8×</td></tr>
+        <tr><td>三线性（有 mip）</td><td><strong>3.4</strong></td><td>1×</td></tr>
+      </tbody>
+    </table>
+    <p>
+      误差是与「超采样真值」比较的平均绝对差（0-255 尺度）。
+      <strong>最近邻差 36.9 倍</strong> —— 这就是闪烁的来源。
+    </p>
+
+    <h3>为什么整比缩小时会「意外地」准</h3>
+    <p>
+      缩到 256 → 32（整 8 倍）时，双线性误差掉到 <strong>0</strong>。
+    </p>
+    <p>
+      因为盒式滤波对棋盘格恰好平均成中灰，而 8×8 个 texel 正好一个像素 ——
+      <strong>采样格与纹理格完全重合</strong>，一点不漏。
+    </p>
+    <div class="tip">
+      这个现象很容易误导人。我第一次测试用 32/16/8 这些整比尺寸，
+      三种方法的误差全是 0，看起来「mip 完全没用」。
+      <strong>必须用非整比尺寸（48、24）才能看出真实差距。</strong>
+    </div>
+
+    <h2>四、Mipmap</h2>
+
+    <h3>结构</h3>
+    <pre><code>256×256
+  └─ 128×128
+       └─ 64×64
+            └─ … → 1×1</code></pre>
+    <p>
+      每层是上一层的一半（2×2 盒式滤波取平均）。本项目实测 256 的纹理有 <strong>9 层</strong>。
+    </p>
+
+    <h3>空间开销：只有 33%</h3>
+    <p>
+      <code>1 + 1/4 + 1/16 + … = 4/3 ≈ 1.333</code>
+    </p>
+    <p>
+      因为每层面积是上层的 1/4，等比级数收敛到 4/3。
+      <strong>用 33% 的内存换掉几乎全部缩小混叠</strong> ——
+      这是图形学里性价比最高的一笔交易之一。
+    </p>
+
+    <h3>LOD 怎么算</h3>
+    <p>
+      核心问题：屏幕上 1 个像素，对应纹理上多少 texel？
+    </p>
+    <pre><code>LOD = log2(max(|dUV/dx| × W, |dUV/dy| × H))</code></pre>
+    <p>
+      本项目实测：256 → 48 时平均 LOD = <strong>2.42</strong>，
+      而 <code>log2(256/48) = 2.415</code> —— 完全吻合。
+    </p>
+    <p>
+      注意用的是<strong>两个方向的较大者</strong>，不是平均。
+      因为斜向拉伸时，如果取平均会选到过大的层，糊得过分。
+      宁可糊一点也不闪烁 —— 这是图形学的通用取舍。
+    </p>
+
+    <h2>五、UV 映射</h2>
+
+    <h3>UV 是什么</h3>
+    <p>
+      一个两维坐标，每个分量 0-1，表示「在纹理上走了多远」。
+    </p>
+    <p>
+      <strong>v 轴向下</strong>（图像坐标），和数学坐标系相反 —— 这是常见 bug 来源。
+    </p>
+
+    <h3>球面的极点问题</h3>
+    <p>
+      经纬度参数化时：
+    </p>
+    <pre><code>u = 0.5 + atan2(x, z) / π     ← 经度
+v = 0.5 - asin(y) / π         ← 纬度</code></pre>
+    <p>
+      两极处 <code>asin(±1) = ±π/2</code>，整条纬线塌缩成一个点。
+      所以球体顶部和底部的纹理会<strong>严重挤压</strong>。
+    </p>
+    <p>
+      这是参数化的固有问题，不是实现错误。
+      工业界的解法是 <strong>cubemap</strong>（六面投影），或直接用程序化生成。
+    </p>
+
+    <h3>WRAP 模式</h3>
+    <table class="tbl">
+      <thead><tr><th>模式</th><th>行为</th><th>用途</th></tr></thead>
+      <tbody>
+        <tr><td>repeat</td><td>取小数部分，平铺</td><td>地板、墙壁</td></tr>
+        <tr><td>clamp</td><td>钉在边缘</td><td>UI、单张图</td></tr>
+        <tr><td>mirror</td><td>镜像重复</td><td>无缝拼接</td></tr>
+      </tbody>
+    </table>
+
+    <h2>六、本项目踩过的三个坑</h2>
+
+    <p>这三个都不是「写错代码」，而是<strong>实验设计错</strong> —— 更难发现。</p>
+
+    <h3>坑 1：用粗糙度当质量指标</h3>
+    <p>
+      第一版用「相邻像素色差」衡量质量。但棋盘在格子内部是纯色，
+      双线性平均之后没差别 —— 1:1 和 8×8 时三种方法的数值<strong>完全一样</strong>。
+    </p>
+    <p>
+      正解：拿超采样真值比较误差。
+    </p>
+
+    <h3>坑 2：参考图掺了 mip</h3>
+    <p>
+      修好指标后，参考图仍然错：生成超采样时用了很小的 LOD，
+      等于没滤波，参考图比「正确的缩小结果」清晰得多。
+    </p>
+    <p>
+      结果三线性（做了正确模糊）反而<strong>离真值更远</strong>，
+      出现「双线性 1.0 比三线性 7.0 还好」的荒谬结论。
+    </p>
+    <p>
+      正解：真值 = 在像素覆盖范围内对<strong>原图</strong>求平均，不掺 mip。
+    </p>
+
+    <h3>坑 3：纹理频率太低</h3>
+    <p>
+      8×8 棋格每格 32 texel，缩小到 20×20 时像素本身落在纯色块内部，
+      <strong>根本不产生混叠</strong>，mip 的模糊纯属伤害。
+    </p>
+    <p>
+      正解：用高频纹理（128×128 棋格，每格 2 texel）+ 非整比缩小。
+    </p>
+
+    <div class="tip">
+      这三个坑的共同点：<strong>代码没错，是测试场景选错了</strong>。<br>
+      而且它们都会给出「看起来合理」的数字 —— 第一个给出全 0，第二个给出反向结论，
+      第三个给出「mip 有害」。这比崩溃难发现得多。
+    </div>
+
+    <h2>七、这个项目和现有项目的关系</h2>
+    <table class="tbl">
+      <thead><tr><th>项目</th><th>讲的是</th></tr></thead>
+      <tbody>
+        <tr><td>08 图形学</td><td>光栅化、贝塞尔、光照与阴影、深度缓冲</td></tr>
+        <tr><td><strong>18 纹理（本项目）</strong></td><td><strong>表面的细节从哪来</strong></td></tr>
+        <tr><td>16 缓存层级</td><td>纹理采样也是访存，同样吃缓存</td></tr>
+      </tbody>
+    </table>
+    <p>
+      08 解决「形状和明暗」，但一个球体只有明暗变化是塑料球；
+      有纹理才是木球、石球、皮球。<strong>纹理是图形学里装得下最多细节的地方。</strong>
+    </p>
+    <p>
+      和 16 的关系也很直接：纹理采样是 GPU 里最频繁的访存操作，
+      所以 GPU 的纹理缓存（TMU）设计得非常特别 —— 支持二维局部访问、只读、高带宽。
+    </p>
+
+    <h2>八、操作速查</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>看放大差别</td><td>过滤页选「低（8×8）」，输出 256，看三种过滤</td></tr>
+        <tr><td>看方块锯齿</td><td>过滤页看「局部放大」那一栏</td></tr>
+        <tr><td>看缩小混叠</td><td>过滤页选「极高（128×128）」，看右下角缩小对比</td></tr>
+        <tr><td>看误差数字</td><td>过滤页的误差对比表，最 36.9 倍</td></tr>
+        <tr><td>看 mip 链</td><td>Mipmap 页的层级方块图</td></tr>
+        <tr><td>看强制层</td><td>Mipmap 页拖动「强制 LOD」，看太清晰/太模糊两端</td></tr>
+        <tr><td>看球面挤压</td><td>UV 页选「球面」，看两极</td></tr>
+        <tr><td>看 WRAP 差别</td><td>UV 页切三种 WRAP，看平铺次数 3 时的差异</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<script src="js/algorithms/texture.js"></script>
+<script src="js/filter-page.js"></script>
+<script src="js/mip-page.js"></script>
+<script src="js/map-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

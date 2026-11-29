@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>存储引擎可视化</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">SE</span>
+    <span>存储引擎可视化</span>
+    <span class="sub">B+树 · LSM · 缓冲池</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="btree">B+ 树</button>
+    <button class="tab" data-view="lsm">LSM 树</button>
+    <button class="tab" data-view="buffer">缓冲池</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：B+ 树
+     ================================================================== -->
+<section class="view active" id="view-btree">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>插入操作</div>
+        <div class="card-body">
+          <div class="field">
+            <label>批量插入 key</label>
+            <input type="text" id="btBatch" value="10,20,30,40,50,60" placeholder="逗号分隔">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnBtInsert">插入</button>
+            <button class="btn" id="btnBtReset">清空重建</button>
+          </div>
+          <div style="font-size:11px;color:var(--text-mute);margin-top:8px;line-height:1.6">
+            页容量固定 <strong id="btPageSize">4</strong> 个 key。
+            插满就会分裂，并把中间 key 提升到父节点。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>查找</div>
+        <div class="card-body">
+          <div class="field">
+            <label>目标 key</label>
+            <input type="text" id="btSearch" value="30">
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="btnBtSearch">查找</button>
+          </div>
+        </div>
+        <div class="verdict info" id="btSearchVerdict">
+          查找从根逐层下降，每一层读一个页 —— 这就是读放大 = 树高。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>统计</div>
+        <div class="stats" style="padding-top:0">
+          <div class="stat"><div class="k">树高</div><div class="v small" id="btHeight">—</div></div>
+          <div class="stat"><div class="k">总页数</div><div class="v small" id="btPages">—</div></div>
+        </div>
+        <div class="stats" style="padding-top:0">
+          <div class="stat"><div class="k">叶子页</div><div class="v small" id="btLeaves">—</div></div>
+          <div class="stat"><div class="k">总 key</div><div class="v small" id="btKeys">—</div></div>
+        </div>
+        <div class="verdict warn" id="btVerdict">—</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>树的形状
+          <span class="hint" id="btHint">—</span>
+        </div>
+        <div id="btTree" style="padding:8px 0"></div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#f8fafc;border:1px solid #94a3b8"></span>叶子页（存数据）</div>
+          <div class="item"><span class="sw" style="background:#fff;border:1px solid #cbd5e1"></span>内部页（存索引）</div>
+          <div class="item"><span class="sw" style="background:#7c2d12"></span>本次操作涉及的页</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>操作事件
+          <span class="hint" id="btEvCount">0 条</span>
+        </div>
+        <div style="max-height:300px;overflow-y:auto" id="btEvents">
+          <div style="padding:10px 14px;color:var(--text-mute);font-size:11.5px">
+            点「插入」开始。
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：LSM 树
+     ================================================================== -->
+<section class="view" id="view-lsm">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>写入</div>
+        <div class="card-body">
+          <div class="field">
+            <label>key</label>
+            <input type="text" id="lsmKey" value="1">
+          </div>
+          <div class="field">
+            <label>值</label>
+            <input type="text" id="lsmVal" value="a">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnLsmPut">写入</button>
+            <button class="btn" id="btnLsmSeq">连写 12 条</button>
+          </div>
+          <div class="btn-row" style="margin-top:8px">
+            <button class="btn" id="btnLsmReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>参数</div>
+        <div class="card-body">
+          <div class="field">
+            <label>memtable 上限 <span class="val" id="mtLimitVal">4</span></label>
+            <input type="range" id="mtLimitRange" min="2" max="10" step="1" value="4">
+          </div>
+          <div class="field">
+            <label>L0 触发合并阈值 <span class="val" id="l0LimitVal">3</span></label>
+            <input type="range" id="l0LimitRange" min="2" max="6" step="1" value="3">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>读放大</div>
+        <div class="card-body">
+          <div class="field">
+            <label>查 key</label>
+            <input type="text" id="lsmGetKey" value="3">
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="btnLsmGet">查找</button>
+          </div>
+        </div>
+        <div class="verdict info" id="lsmGetVerdict">
+          读路径：memtable → L0（新到旧）→ L1+。
+          查了几个地方就是读放大。
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>层级结构
+          <span class="hint" id="lsmHint">—</span>
+        </div>
+        <div id="lsmTree"></div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#7c2d12"></span>memtable（内存）</div>
+          <div class="item"><span class="sw" style="background:#0369a1"></span>L0（范围可重叠）</div>
+          <div class="item"><span class="sw" style="background:#059669"></span>L1（范围不重叠）</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>放大系数</div>
+        <div class="stats" style="padding-top:0">
+          <div class="stat"><div class="k">SSTable 数</div><div class="v small" id="lsmSst">—</div></div>
+          <div class="stat"><div class="k">物理条目</div><div class="v small" id="lsmEntries">—</div></div>
+        </div>
+        <div class="stats" style="padding-top:0">
+          <div class="stat"><div class="k">逻辑 key</div><div class="v small" id="lsmLogical">—</div></div>
+          <div class="stat"><div class="k">空间放大</div><div class="v small" id="lsmAmp">—</div></div>
+        </div>
+        <div class="verdict warn" id="lsmVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>事件
+          <span class="hint" id="lsmEvCount">0 条</span>
+        </div>
+        <div style="max-height:260px;overflow-y:auto" id="lsmEvents">
+          <div style="padding:10px 14px;color:var(--text-mute);font-size:11.5px">
+            写入 memtable 满了会自动刷盘，L0 满了会自动合并。
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：缓冲池
+     ================================================================== -->
+<section class="view" id="view-buffer">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>访问页</div>
+        <div class="card-body">
+          <div class="field">
+            <label>页 ID（如 H1 或 S3）</label>
+            <input type="text" id="bpPage" value="H1">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnBpAccess">访问</button>
+            <button class="btn" id="btnBpReset">重置池</button>
+          </div>
+          <div class="btn-row" style="margin-top:8px">
+            <button class="btn" id="btnBpWarm">预热热数据</button>
+            <button class="btn" id="btnBpScan">全表扫描</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>命中率</div>
+        <div class="stats" style="padding-top:0">
+          <div class="stat"><div class="k">命中</div><div class="v small" id="bpHits">0</div></div>
+          <div class="stat"><div class="k">未命中</div><div class="v small" id="bpMiss">0</div></div>
+        </div>
+        <div class="verdict info" id="bpHitVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>核心对比</div>
+        <div class="card-body">
+          <div class="field">
+            <label>池容量 <span class="val" id="bpCapVal">8</span></label>
+            <input type="range" id="bpCapRange" min="4" max="16" step="1" value="8">
+          </div>
+          <div class="field">
+            <label>热数据页数 <span class="val" id="bpHotVal">4</span></label>
+            <input type="range" id="bpHotRange" min="2" max="10" step="1" value="4">
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>策略</th><th class="num">扫描前命中率</th><th class="num">扫描后</th><th class="num">热数据存活</th></tr></thead>
+            <tbody id="bpCompareBody"></tbody>
+          </table>
+        </div>
+        <div class="verdict warn" id="bpCompareVerdict">—</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>池的两段
+          <span class="hint" id="bpHint">—</span>
+        </div>
+        <div class="bp-zone">
+          <div class="z-name" style="color:#065f46">
+            protected（访问 ≥ 2 次，容量 <span id="bpProtSize">3</span>）
+          </div>
+          <div class="bp-slots" id="bpProtected"></div>
+        </div>
+        <div class="bp-zone" style="border-top:1px solid var(--border)">
+          <div class="z-name" style="color:#7c2d12">probation（新进来的，按最后访问淘汰）</div>
+          <div class="bp-slots" id="bpProbation"></div>
+        </div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#ecfdf5;border:1px solid #059669"></span>protected</div>
+          <div class="item"><span class="sw" style="background:#fef3f2;border:1px solid #7c2d12"></span>probation</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>访问轨迹</div>
+        <div style="max-height:300px;overflow-y:auto" id="bpTrace">
+          <div style="padding:10px 14px;color:var(--text-mute);font-size:11.5px">
+            每次访问都会记一行，命中/未命中/淘汰都标出来。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>三种引擎的放大权衡</div>
+        <div id="ampBox"></div>
+        <div class="verdict info" id="ampVerdict">
+          写放大、读放大、空间放大三者不能同时最优 —— 这是存储引擎最根本的取舍。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="doc">
+    <h2>一、存储引擎的根本矛盾</h2>
+    <p>
+      所有存储引擎都在三个「放大」之间做取舍：
+    </p>
+    <table class="tbl">
+      <thead><tr><th>放大</th><th>含义</th><th>后果</th></tr></thead>
+      <tbody>
+        <tr><td>写放大</td><td>一次逻辑写，实际写了几次磁盘</td><td>SSD 寿命、写吞吐</td></tr>
+        <tr><td>读放大</td><td>一次逻辑读，实际读了几次磁盘/几个地方</td><td>查询延迟</td></tr>
+        <tr><td>空间放大</td><td>实际占用的空间 / 逻辑数据量</td><td>存储成本</td></tr>
+      </tbody>
+    </table>
+    <div class="tip">
+      三者不能同时最优。B+ 树把写放大和空间放大压低，代价是随机写；
+      LSM 把写变成顺序追加，代价是读要查多层、还要靠 compaction 收敛空间。
+    </div>
+
+    <h2>二、B+ 树：原地更新</h2>
+
+    <h3>结构</h3>
+    <pre><code>         [30]
+        /    \
+   [10,20]  [30,40,50]   ← 叶子层，用链表串起来
+      ↓         ↓
+    数据        数据</code></pre>
+    <p>
+      两条铁律：
+    </p>
+    <ul>
+      <li>所有数据都在<strong>叶子页</strong>，内部页只存索引（key 的副本）</li>
+      <li>叶子页用<strong>双向链表</strong>连接，所以范围扫描是顺序的</li>
+    </ul>
+
+    <h3>为什么这样设计</h3>
+    <p>
+      「数据只在叶子」意味着内部页可以塞更多 key ——
+      一个 4KB 的页能放几百个 key，于是<strong>树高很低</strong>。
+      树高就是读放大：3 层的树，查一次要读 3 个页。
+    </p>
+    <p>
+      一个 4 层的 B+ 树，每页 500 个 key，能索引
+      <code>500³ ≈ 1.25 亿</code>条记录 —— 只要 4 次 IO。
+    </p>
+
+    <h3>页分裂</h3>
+    <p>
+      插入时如果页满了，就要分裂：
+    </p>
+    <pre><code>插入 50 到满页 [10,20,30,40]
+→ 分裂成 [10,20,30] 和 [40,50]
+→ 把 40 提升到父节点</code></pre>
+    <p>
+      注意叶子分裂时<strong>中间 key 不删除</strong>（叶子保留全部 key），
+      只把右边的第一个 key 复制一份到父节点做索引。
+      这与内部节点分裂不同（内部节点分裂时中间 key 是<strong>上移</strong>，不在原地保留）。
+    </p>
+
+    <h3>分裂传播</h3>
+    <p>
+      父节点也可能满，于是继续往上分裂，直到根。
+      根分裂时树高 +1 —— <strong>这是 B+ 树唯一长高的方式</strong>。
+    </p>
+    <p>
+      这也是为什么 B+ 树是「自底向上生长」的：
+      所有叶子永远在同一层，树的平衡是<strong>结构性保证</strong>，不需要额外的旋转操作。
+    </p>
+
+    <h2>三、LSM 树：追加写</h2>
+
+    <h3>结构</h3>
+    <pre><code>写入 → memtable（内存有序表）
+     → 满了刷成 L0 SSTable（不可变文件）
+     → L0 太多时合并成 L1
+     → L1 满了合并到 L2 ……</code></pre>
+
+    <h3>为什么写快</h3>
+    <p>
+      所有写都是<strong>顺序追加</strong>：先写内存，再一次刷成文件。
+      磁盘的顺序写比随机写快一两个数量级（HDD 上几十倍，SSD 上也有 3-5 倍）。
+    </p>
+    <p>
+      对比 B+ 树：每次插入都要找到对应页、改页、写回 —— 这是<strong>随机写</strong>。
+    </p>
+
+    <h3>为什么读慢</h3>
+    <p>
+      一个 key 可能出现在：memtable、L0 的每个 SSTable、L1...Ln。
+      读的时候要从新到旧一个个查 —— 这就是读放大。
+    </p>
+    <p>
+      L0 的 SSTable 范围<strong>可以重叠</strong>（因为它们是不同时间刷下来的），
+      所以必须逐个查。L1+ 是按范围分区的，可以用二分直接定位。
+    </p>
+
+    <h3>后写胜出</h3>
+    <p>
+      同一个 key 被写多次时，<strong>最新的一版赢</strong>。
+      实现上就是从新到旧查，第一个找到的就是答案。
+    </p>
+    <p>
+      compaction 时也一样：合并多个 SSTable 时，同样的 key 保留 id 最大（最新）的那个值。
+      <strong>旧版本被丢弃</strong> —— 这一步就是 LSM 回收空间的唯一方式。
+    </p>
+
+    <h3>compaction 的三种策略</h3>
+    <table class="tbl">
+      <thead><tr><th>策略</th><th>写放大</th><th>读放大</th><th>空间放大</th></tr></thead>
+      <tbody>
+        <tr><td>leveled</td><td>高（~10）</td><td>低（~2）</td><td>低（~1.1）</td></tr>
+        <tr><td>tiered</td><td>低（~4）</td><td>高（~5）</td><td>高（~2）</td></tr>
+        <tr><td>hybrid</td><td>中</td><td>中</td><td>中</td></tr>
+      </tbody>
+    </table>
+    <p>
+      leveled 每一层只保留一份数据，所以空间紧凑；
+      但每次合并都要把所有重叠的层重写一遍，写放大高。
+      tiered 少合并，写放大低，但同一层的多个文件范围重叠，读的时候要全查。
+    </p>
+
+    <h2>四、缓冲池：为什么不能只用 LRU</h2>
+
+    <h3>LRU 的致命缺陷</h3>
+    <p>
+      假设池里全是热数据，这时来一个全表扫描：
+    </p>
+    <pre><code>LRU 的淘汰规则：淘汰「最久没访问」的页
+全表扫描每个页只访问一次
+→ 扫描的页码比热数据「更新」
+→ 热数据被判定为「更久没访问」
+→ 全部被冲掉</code></pre>
+    <p>
+      本项目实测：容量 8、4 个热页、扫描 20 个冷页后，
+      <strong>单段 LRU 的热数据存活率是 0/4</strong>。
+      一次扫描把缓存彻底洗白，之后所有请求都要回源。
+    </p>
+
+    <h3>2Q 的解法：分两段</h3>
+    <p>
+      Redis 和 InnoDB 都用类似的思路：
+    </p>
+    <table class="tbl">
+      <thead><tr><th>区</th><th>放什么</th><th>怎么进</th></tr></thead>
+      <tbody>
+        <tr><td>probation</td><td>新页 / 只访问过一次的</td><td>未命中时直接进</td></tr>
+        <tr><td>protected</td><td>真正的热数据</td><td>probation 里再次命中就升级</td></tr>
+      </tbody>
+    </table>
+    <p>
+      关键：<strong>淘汰永远优先从 probation 选</strong>。
+      全表扫描的冷页全在 probation 里进进出出，
+      protected 的热数据完全不受影响。
+    </p>
+    <p>
+      本项目实测：同样的参数下，<strong>2Q 的热数据存活率是 4/4</strong>。
+    </p>
+
+    <h3>一个容易忽略的数学约束</h3>
+    <p>
+      「热数据存活」有个前提：<strong>池容量必须大于热数据页数</strong>。
+      容量 4、热页 4 时，无论什么策略都必须牺牲一个才放得下新页 ——
+      那是无解的，不是算法问题。
+    </p>
+    <p>
+      我第一版测试就用了 4/4，测出来 3/4 存活，以为是 bug。
+      后来想明白这是参数设错，改成容量 8 / 热页 4 才看出真实差异。
+    </p>
+
+    <h2>五、这个项目与现有项目的关系</h2>
+    <table class="tbl">
+      <thead><tr><th>项目</th><th>关注点</th></tr></thead>
+      <tbody>
+        <tr><td>05 数据库系统原理</td><td>SQL 怎么执行、事务怎么保证、索引怎么选</td></tr>
+        <tr><td>13 分布式系统</td><td>多副本怎么达成一致</td></tr>
+        <tr><td><strong>15 存储引擎</strong></td><td><strong>数据在磁盘上到底怎么组织</strong></td></tr>
+      </tbody>
+    </table>
+    <p>
+      03 和 05 的关系是「上层」和「下层」：
+      05 讲「一条 SQL 怎么被优化和执行」，15 讲「执行完之后数据怎么写下去」。
+    </p>
+    <p>
+      这也解释了为什么 05 里的 B+ 树索引只是一个算法条目，
+      而这里要把它拆到「页分裂」「叶子链表」这一层 ——
+      因为真正决定性能的是后者。
+    </p>
+
+    <h2>六、操作速查</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>看分裂</td><td>B+ 树页输入 10,20,30,40,50，看第 5 个触发分裂</td></tr>
+        <tr><td>看树长高</td><td>一次插 20 个 key，看树高怎么从 1 变 3</td></tr>
+        <tr><td>看查找路径</td><td>B+ 树页输入 key 点查找，高亮经过的页</td></tr>
+        <tr><td>看刷盘</td><td>LSM 页点「连写 12 条」，看 memtable 满后变 SSTable</td></tr>
+        <tr><td>看合并</td><td>L0 满后自动合并，看旧版本被丢弃（空间放大回落）</td></tr>
+        <tr><td>看读放大</td><td>LSM 页查一个不存在的 key，看扫了几个地方</td></tr>
+        <tr><td>看缓存污染</td><td>缓冲池页点「预热热数据」再点「全表扫描」</td></tr>
+        <tr><td>看两种策略差异</td><td>缓冲池页的对比表，LRU 存活 0/4，2Q 存活 4/4</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<script src="js/algorithms/storage.js"></script>
+<script src="js/btree-page.js"></script>
+<script src="js/lsm-page.js"></script>
+<script src="js/buffer-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

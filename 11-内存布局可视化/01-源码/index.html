@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>内存布局可视化</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<!-- ==================== 顶栏 ==================== -->
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">MM</span>
+    <span>内存布局可视化</span>
+    <span class="sub">结构体对齐 · 堆分配 · 地址空间</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="align">结构体对齐</button>
+    <button class="tab" data-view="heap">堆分配</button>
+    <button class="tab" data-view="space">地址空间</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：结构体对齐
+     ================================================================== -->
+<section class="view active" id="view-align">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>选择结构体</div>
+        <div class="card-body">
+          <div class="field">
+            <label>预设</label>
+            <select id="structPreset"></select>
+          </div>
+          <div class="field">
+            <label>打包值 pack(n) <span class="val" id="packVal">不打包</span></label>
+            <input type="range" id="packRange" min="1" max="8" step="1" value="8">
+            <div style="font-size:11px;color:var(--text-mute);margin-top:4px;line-height:1.5">
+              拖到 1 相当于 <code>#pragma pack(1)</code>，取消所有对齐。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>字段</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>字段</th><th>类型</th><th class="num">大小</th><th class="num">偏移</th></tr></thead>
+            <tbody id="fieldBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>对比：换个顺序</div>
+        <div class="card-body">
+          <div class="cmp-row">
+            <div class="name">原始顺序</div>
+            <div class="cmp-track"><div class="cmp-fill" id="cmpA" style="background:#be123c"></div></div>
+            <div class="num" id="cmpANum">—</div>
+          </div>
+          <div class="cmp-row">
+            <div class="name">按大小重排</div>
+            <div class="cmp-track"><div class="cmp-fill" id="cmpB" style="background:#7c3aed"></div></div>
+            <div class="num" id="cmpBNum">—</div>
+          </div>
+          <div class="verdict info" id="cmpVerdict">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>内存排布
+          <span class="hint" id="sizeHint">—</span>
+        </div>
+        <div class="bytes-viz" id="bytesViz"></div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#7c3aed"></span>字段字节</div>
+          <div class="item"><span class="sw" style="background:repeating-linear-gradient(45deg,#e2e8f0,#e2e8f0 3px,#f8fafc 3px,#f8fafc 6px)"></span>padding（不存数据）</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>逐字段排布过程</div>
+        <div class="tbl-wrap" style="max-height:340px;overflow-y:auto">
+          <table class="tbl">
+            <thead><tr><th class="num">偏移</th><th class="num">大小</th><th>内容</th><th>为什么</th></tr></thead>
+            <tbody id="pieceBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>结论</div>
+        <div class="stats">
+          <div class="stat"><div class="k">总大小</div><div class="v small" id="stSize">—</div></div>
+          <div class="stat"><div class="k">字段实占</div><div class="v small" id="stField">—</div></div>
+          <div class="stat"><div class="k">填充字节</div><div class="v small danger" id="stPad">—</div></div>
+          <div class="stat"><div class="k">浪费比例</div><div class="v small danger" id="stWaste">—</div></div>
+        </div>
+        <div class="verdict ok" id="alignVerdict">—</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：堆分配
+     ================================================================== -->
+<section class="view" id="view-heap">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>分配策略</div>
+        <div class="card-body">
+          <div class="field">
+            <label>策略</label>
+            <select id="heapStrategy">
+              <option value="first">首次适配 first fit</option>
+              <option value="best">最佳适配 best fit</option>
+              <option value="worst">最坏适配 worst fit</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>堆总大小 <span class="val" id="heapSizeVal">1000 字节</span></label>
+            <input type="range" id="heapSizeRange" min="400" max="2000" step="100" value="1000">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnHeapRun">跑演示脚本</button>
+            <button class="btn" id="btnHeapReset">清空</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>三种策略对比</div>
+        <div class="card-body" id="strategyBox">
+          <div style="font-size:12px;color:var(--text-mute)">点「跑演示脚本」看结果。</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>操作日志</div>
+        <div class="tbl-wrap" style="max-height:280px;overflow-y:auto">
+          <table class="tbl">
+            <thead><tr><th class="num">#</th><th>操作</th><th>结果</th></tr></thead>
+            <tbody id="heapLog"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>堆内存
+          <span class="hint" id="heapHint">—</span>
+        </div>
+        <div class="heap-strip" id="heapStrip"></div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#7c3aed"></span>已分配</div>
+          <div class="item"><span class="sw" style="background:repeating-linear-gradient(45deg,#ecfdf5,#ecfdf5 3px,#f8fafc 3px,#f8fafc 6px)"></span>空闲</div>
+          <div class="item"><span class="sw" style="background:#b45309"></span>探针分配</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>统计</div>
+        <div class="stats">
+          <div class="stat"><div class="k">空闲块数</div><div class="v small" id="stFreeBlocks">—</div></div>
+          <div class="stat"><div class="k">总空闲</div><div class="v small" id="stTotalFree">—</div></div>
+          <div class="stat"><div class="k">最大空闲块</div><div class="v small" id="stMaxFree">—</div></div>
+          <div class="stat"><div class="k">碎片率</div><div class="v small danger" id="stFrag">—</div></div>
+        </div>
+        <div class="verdict warn" id="heapVerdict">
+          碎片率 = 1 − 最大空闲块 / 总空闲。总空闲很大但都是碎渣时，这个值趋近 100%。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>探针落在哪</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>策略</th><th class="num">探针偏移</th><th>说明</th></tr></thead>
+            <tbody id="probeBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：地址空间
+     ================================================================== -->
+<section class="view" id="view-space">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>增长模拟</div>
+        <div class="card-body">
+          <div class="field">
+            <label>堆已用 <span class="val" id="heapUsedVal">0 MB</span></label>
+            <input type="range" id="heapUsedRange" min="0" max="1200" step="10" value="0">
+          </div>
+          <div class="field">
+            <label>栈已用 <span class="val" id="stackUsedVal">0 MB</span></label>
+            <input type="range" id="stackUsedRange" min="0" max="1200" step="10" value="0">
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="btnSpaceDemo">自动增长演示</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>当前间隙</div>
+        <div class="stats" style="grid-template-columns:1fr 1fr">
+          <div class="stat"><div class="k">堆顶</div><div class="v small" id="stHeapTop">—</div></div>
+          <div class="stat"><div class="k">栈底</div><div class="v small" id="stStackBottom">—</div></div>
+        </div>
+        <div class="verdict info" id="spaceVerdict">拖两个滑块，看堆和栈怎么相向逼近。</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>进程地址空间
+          <span class="hint">低地址在上，高地址在下</span>
+        </div>
+        <div class="as-space" id="asSpace"></div>
+        <div class="as-note" id="asNote"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>各段说明</div>
+        <div class="tbl-wrap" style="max-height:400px;overflow-y:auto">
+          <table class="tbl">
+            <thead><tr><th>段</th><th class="num">起始</th><th>说明</th></tr></thead>
+            <tbody id="segBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="doc">
+    <h2>一、和项目一的分工</h2>
+    <p>
+      项目一问的是<strong>「该用哪个数据结构」</strong>：排序用快排还是归并、最短路用 Dijkstra 还是 A*。
+      这个项目问的是另一件事：<strong>这些数据在内存里到底占几个字节、排在哪儿</strong>。
+    </p>
+    <table class="tbl">
+      <tbody>
+        <tr><td>项目一</td><td>算法的选择、复杂度、执行过程的可视化</td></tr>
+        <tr><td>本项目</td><td>结构体对齐、堆分配策略、进程地址空间布局</td></tr>
+      </tbody>
+    </table>
+    <div class="tip">
+      一个 100 万节点的链表，节点从 12 字节变成 16 字节，就多占 4 MB。
+      这种「数据放在哪」的账，项目一不会算，但它常常比换算法更影响实际性能。
+    </div>
+
+    <h2>二、结构体对齐：为什么会有空洞</h2>
+    <p>三条规则，缺一不可：</p>
+    <ol>
+      <li>每个字段的偏移必须是<strong>自身对齐值</strong>的整数倍</li>
+      <li>不足的地方补 padding（不存任何数据）</li>
+      <li>结构体总大小必须是<strong>最大字段对齐值</strong>的整数倍（末尾补 tail padding）</li>
+    </ol>
+
+    <h3>经典例子</h3>
+    <pre><code>struct {
+    char a;    // offset 0
+    // 补 3 字节 ← 因为 int 要对齐到 4
+    int  b;    // offset 4
+    char c;    // offset 8
+    // 补 3 字节 ← 因为总大小要是 4 的倍数
+};             // sizeof = 12</code></pre>
+    <p>
+      三个字段实际只用了 <code>1 + 4 + 1 = 6</code> 字节，但结构体占了 12 字节 ——
+      <strong>一半是空洞</strong>。
+    </p>
+
+    <h3>换个顺序就省 4 字节</h3>
+    <pre><code>struct {
+    int  b;    // offset 0
+    char a;    // offset 4
+    char c;    // offset 5
+    // 补 2 字节
+};             // sizeof = 8</code></pre>
+    <p>
+      同样三个字段，只是把最大的放前面，就从 12 变成 8。这就是「按大小降序排列字段」
+      这条优化建议的来源。
+    </p>
+
+    <h3>为什么非要补这些空洞</h3>
+    <p>
+      因为 CPU 读内存不是按字节读的。x86 上读一个 4 字节的 int，如果它跨越了缓存行边界
+      （或没有对齐），需要<strong>两次访存再拼接</strong>；某些架构（早期的 ARM、SPARC）
+      遇到不对齐的访问会直接<strong>触发异常</strong>。
+    </p>
+    <p>
+      对齐的代价是空间，收益是速度。这是典型的空间换时间。
+    </p>
+
+    <h3>打包指令的代价</h3>
+    <p>
+      <code>#pragma pack(1)</code> 会取消所有填充，<code>{char; int; char;}</code> 从 12 字节压到 6 字节。
+      但代价是每个 <code>int</code> 都可能落在奇数地址上 —— 访问要拆成多次，
+      在严格对齐的架构上直接崩。它通常只用于「和外部格式对字节」的场景（网络协议包、文件头）。
+    </p>
+
+    <h2>三、堆分配：为什么需要策略</h2>
+    <p>
+      程序向系统要一大块内存（比如 1000 字节），然后自己管：切成小块给调用者，回收时再合并。
+      问题在于<strong>切法不同，后续能装下的东西就不同</strong>。
+    </p>
+
+    <h3>三种经典策略</h3>
+    <table class="tbl">
+      <thead><tr><th>策略</th><th>做法</th><th>优点</th><th>缺点</th></tr></thead>
+      <tbody>
+        <tr><td>首次适配</td><td>从链表头开始，找到第一个够大的就用</td><td>快（O(1) 找到）</td><td>会把大块切碎</td></tr>
+        <tr><td>最佳适配</td><td>找够大的块里最小的</td><td>剩的边角料最少</td><td>要遍历全表（O(n)）</td></tr>
+        <tr><td>最坏适配</td><td>找最大的块</td><td>留下的大块还能装大请求</td><td>总是破坏最大的块</td></tr>
+      </tbody>
+    </table>
+
+    <h3>这个项目怎么验证策略真的有区别</h3>
+    <p>
+      这一处踩过坑：第一版演示脚本跑完，三种策略的堆状态<strong>完全一样</strong>。
+      原因是分配阶段空闲链表永远只有尾部一块，三种策略没有选择的余地 ——
+      <strong>脚本本身没有区分度</strong>，页面上什么都教不了。
+    </p>
+    <p>
+      修正办法：脚本先造出三个大小递减排布的洞（100 / 50 / 300），
+      再用一个 40 字节的请求去区分它们：
+    </p>
+    <table class="tbl">
+      <tbody>
+        <tr><td>first</td><td>落在第一个洞 → offset <strong>0</strong>（把 100 切碎）</td></tr>
+        <tr><td>best</td><td>落在最小的够用洞 → offset <strong>120</strong>（洞 50，剩 10）</td></tr>
+        <tr><td>worst</td><td>落在最大的洞 → offset <strong>190</strong>（洞 300，剩 260）</td></tr>
+      </tbody>
+    </table>
+    <p>
+      三个结果互不相同，这才叫「策略有区别」。测试里专门断言了这三个偏移。
+    </p>
+
+    <h3>合并为什么重要</h3>
+    <p>
+      释放一块内存时，如果它旁边（左或右）也是空闲的，必须<strong>立刻合并</strong>。
+      不合并的话，两块相邻的空闲在链表里永远是两个节点，
+      一个需要两倍大小的请求明明能装下却会失败 —— 这叫<strong>外部碎片</strong>。
+    </p>
+    <p>
+      合并可以连锁：释放 A、B 之后它们先合成一块，再与右边本来就空闲的 C 合成更大的块。
+      本项目的测试断言了这个连锁过程。
+    </p>
+
+    <h2>四、地址空间：堆和栈相向而行</h2>
+    <p>一个 64 位进程的典型布局（简化成可画的数值）：</p>
+    <pre><code>高地址  0x7fff0000  栈 stack      ← 向低地址增长（每调一次函数往下）
+        0x70000000  映射区 mmap    ← 动态库、大块内存
+        0x00426000  堆 heap       → 向高地址增长（malloc 往上爬）
+        0x0041e000  .bss          未初始化全局变量
+        0x00418000  .data         已初始化全局变量
+        0x00410000  .rodata       字符串常量
+低地址  0x00400000  .text         机器指令</code></pre>
+    <p>
+      关键在于<strong>堆往上长、栈往下长</strong>，中间那段空隙就是它们共用的生存空间。
+      谁长得多，谁就能用得多。
+    </p>
+    <p>
+      当两边撞上时，就是 stack overflow（或者 malloc 返回 NULL）。
+      本项目的模拟可以算出「各用多少之后会撞上」——按这组数值大约是 2.14 GB。
+    </p>
+
+    <h2>五、操作速查</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>看空洞</td><td>对齐页选「糟糕的排列」，斜纹格子就是 padding</td></tr>
+        <tr><td>看优化</td><td>切到「重排后」，总大小从 12 掉到 8</td></tr>
+        <tr><td>看打包</td><td>把 pack 滑块拖到 1，填充全部消失</td></tr>
+        <tr><td>看策略</td><td>堆分配页切三种策略，重点看「探针落在哪」那张表</td></tr>
+        <tr><td>看碰撞</td><td>地址空间页拖两个滑块，看间隙什么时候变负</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<!-- ==================== 脚本 ==================== -->
+<script src="js/algorithms/memory.js"></script>
+<script src="js/align-page.js"></script>
+<script src="js/heap-page.js"></script>
+<script src="js/space-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

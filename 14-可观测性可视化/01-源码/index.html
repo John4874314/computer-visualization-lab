@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>可观测性可视化</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">OB</span>
+    <span>可观测性可视化</span>
+    <span class="sub">日志 · 指标 · 链路追踪</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="log">日志</button>
+    <button class="tab" data-view="metric">指标</button>
+    <button class="tab" data-view="trace">链路追踪</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：日志
+     ================================================================== -->
+<section class="view active" id="view-log">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>日志生成</div>
+        <div class="card-body">
+          <div class="field">
+            <label>条数 <span class="val" id="logCountVal">1000</span></label>
+            <input type="range" id="logCountRange" min="200" max="3000" step="100" value="1000">
+          </div>
+          <div class="field">
+            <label>随机种子 <span class="val" id="logSeedVal">42</span></label>
+            <input type="range" id="logSeedRange" min="1" max="99" step="1" value="42">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnRegenLogs">重新生成</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>级别分布</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>级别</th><th class="num">条数</th><th class="num">占比</th></tr></thead>
+            <tbody id="levelBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>指纹聚合
+          <span class="hint" id="fpHint">—</span>
+        </div>
+        <div style="max-height:340px;overflow-y:auto" id="fpBox"></div>
+        <div class="verdict info" id="fpVerdict">
+          把消息里的数字抹掉就得到「指纹」。同一指纹的日志是同一个问题 ——
+          10 万条 ERROR 往往只有 3 个根因。
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>日志流
+          <span class="hint" id="logHint">—</span>
+        </div>
+        <div class="log-list" id="logList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>采样策略对比
+          <span class="hint">关键指标：保住多少错误</span>
+        </div>
+        <div class="card-body">
+          <div class="field">
+            <label>头部采样率 <span class="val" id="headRateVal">10%</span></label>
+            <input type="range" id="headRateRange" min="1" max="50" step="1" value="10">
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>策略</th>
+                <th class="num">保留</th>
+                <th class="num">错误召回</th>
+                <th class="num">每错误成本</th>
+              </tr>
+            </thead>
+            <tbody id="sampleBody"></tbody>
+          </table>
+        </div>
+        <div class="verdict warn" id="sampleVerdict">—</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：指标
+     ================================================================== -->
+<section class="view" id="view-metric">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>延迟样本</div>
+        <div class="card-body">
+          <div class="field">
+            <label>样本数 <span class="val" id="sampCountVal">1000</span></label>
+            <input type="range" id="sampCountRange" min="200" max="3000" step="100" value="1000">
+          </div>
+          <div class="field">
+            <label>长尾比例 <span class="val" id="tailVal">1%</span></label>
+            <input type="range" id="tailRange" min="1" max="10" step="1" value="1">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnRegenSamp">重新采样</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>分位数
+          <span class="hint">为什么平均值骗人</span>
+        </div>
+        <div id="quantBox" style="padding:6px 0"></div>
+        <div class="verdict warn" id="quantVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>直方图桶</div>
+        <div class="hist-chart" id="histChart"></div>
+        <div class="hist-labels" id="histLabels"></div>
+        <div class="tbl-wrap" style="max-height:240px;overflow-y:auto">
+          <table class="tbl">
+            <thead><tr><th class="num">≤ le</th><th class="num">累计</th><th class="num">桶内</th></tr></thead>
+            <tbody id="bucketBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>精确值 vs 桶估算
+          <span class="hint" id="errHint">—</span>
+        </div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>分位</th><th class="num">精确</th><th class="num">桶估算</th><th class="num">误差</th></tr></thead>
+            <tbody id="errBody"></tbody>
+          </table>
+        </div>
+        <div class="verdict info" id="errVerdict">
+          桶估算用的是「桶内均匀分布」假设做线性插值。
+          桶越粗误差越大 —— 这就是为什么桶边界要按业务量级设计。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>Counter 速率
+          <span class="hint" id="resetHint">—</span>
+        </div>
+        <div class="card-body">
+          <label class="switch">
+            <span>注入进程重启（counter 归零）</span>
+            <input type="checkbox" id="injectReset" checked>
+            <span class="track"></span>
+          </label>
+        </div>
+        <div class="tbl-wrap" style="max-height:260px;overflow-y:auto">
+          <table class="tbl">
+            <thead><tr><th class="num">t</th><th class="num">原值</th><th class="num">速率/s</th><th>状态</th></tr></thead>
+            <tbody id="counterBody"></tbody>
+          </table>
+        </div>
+        <div class="verdict warn" id="counterVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>告警评估
+          <span class="hint">for 参数抑制抖动</span>
+        </div>
+        <div class="card-body">
+          <div class="field">
+            <label>阈值 <span class="val" id="threshVal">500</span></label>
+            <input type="range" id="threshRange" min="100" max="1000" step="50" value="500">
+          </div>
+          <div class="field">
+            <label>持续时长 for <span class="val" id="forVal">3</span></label>
+            <input type="range" id="forRange" min="1" max="8" step="1" value="3">
+          </div>
+        </div>
+        <div class="tbl-wrap" style="max-height:240px;overflow-y:auto">
+          <table class="tbl">
+            <thead><tr><th class="num">t</th><th class="num">值</th><th>状态</th></tr></thead>
+            <tbody id="alertBody"></tbody>
+          </table>
+        </div>
+        <div class="verdict info" id="alertVerdict">—</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：链路追踪
+     ================================================================== -->
+<section class="view" id="view-trace">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>选择链路</div>
+        <div class="card-body">
+          <div class="field">
+            <select id="traceSel"></select>
+          </div>
+          <label class="switch">
+            <span>高亮关键路径</span>
+            <input type="checkbox" id="showCritical" checked>
+            <span class="track"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>关键路径
+          <span class="hint" id="cpHint">—</span>
+        </div>
+        <div class="card-body">
+          <div id="cpBox" style="font-family:var(--mono);font-size:11.5px;line-height:2"></div>
+        </div>
+        <div class="verdict warn" id="cpVerdict">—</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>self time 归因
+          <span class="hint">谁自己慢，不是被谁拖累</span>
+        </div>
+        <div id="attrBox"></div>
+        <div class="verdict info" id="attrVerdict">
+          self time = 自身时长 − 子 span 占用的时间。
+          这张表才是优化时的第一张表。
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>Span 瀑布图
+          <span class="hint" id="wfHint">—</span>
+        </div>
+        <div class="waterfall" id="waterfall"></div>
+        <div class="legend">
+          <div class="item"><span class="sw" style="background:#0e7490"></span>gateway</div>
+          <div class="item"><span class="sw" style="background:#4338ca"></span>order</div>
+          <div class="item"><span class="sw" style="background:#b45309"></span>mysql</div>
+          <div class="item"><span class="sw" style="background:#dc2626"></span>关键路径</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>Span 明细</div>
+        <div class="tbl-wrap" style="max-height:420px;overflow-y:auto">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>服务 / 操作</th>
+                <th class="num">start</th>
+                <th class="num">dur</th>
+                <th class="num">self</th>
+              </tr>
+            </thead>
+            <tbody id="spanBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="doc">
+    <h2>一、可观测性的三根支柱</h2>
+    <p>
+      这个词常被讲成「装个监控面板」，但三根支柱解决的问题完全不同：
+    </p>
+    <table class="tbl">
+      <thead><tr><th>支柱</th><th>回答的问题</th><th>代价</th></tr></thead>
+      <tbody>
+        <tr><td>日志 Logs</td><td>发生了什么具体事件</td><td>存储最贵，全量存不起</td></tr>
+        <tr><td>指标 Metrics</td><td>整体趋势怎样，有没有异常</td><td>精度有限，丢了细节</td></tr>
+        <tr><td>链路 Traces</td><td>一个请求慢在哪一环</td><td>采样后不完整</td></tr>
+      </tbody>
+    </table>
+    <div class="tip">
+      三者不是替代关系。指标告诉你「出问题了」，链路告诉你「哪里出问题」，
+      日志告诉你「具体是什么问题」。少一个都会卡住。
+    </div>
+
+    <h2>二、日志：采样是绕不过去的取舍</h2>
+
+    <h3>为什么必须采样</h3>
+    <p>
+      一个中等规模的服务，每天可能产生几百 GB 日志。全量存下来：
+    </p>
+    <ul>
+      <li>存储成本远超服务器本身</li>
+      <li>查询变慢（要扫更多数据）</li>
+      <li>绝大部分是重复的 INFO，没有信息量</li>
+    </ul>
+
+    <h3>三种采样策略的差别</h3>
+    <table class="tbl">
+      <thead><tr><th>策略</th><th>怎么做</th><th>问题</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>头部采样 head</td>
+          <td>请求进来时按固定概率决定留不留</td>
+          <td>错误也被同等概率丢掉 —— 关键信息漏了</td>
+        </tr>
+        <tr>
+          <td>尾部采样 tail</td>
+          <td>先缓存在内存，请求结束后按结果决定</td>
+          <td>要占内存，且必须等请求结束</td>
+        </tr>
+        <tr>
+          <td>自适应 adaptive</td>
+          <td>按实时速率动态调整采样率</td>
+          <td>实现复杂，速率突变时会有延迟</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>本项目测出来的数字</h3>
+    <p>
+      1000 条日志、头部采样 10% 的情况下：
+    </p>
+    <table class="tbl">
+      <tbody>
+        <tr><td>头部采样</td><td>保留约 100 条，<strong>错误只捞到约 10%</strong></td></tr>
+        <tr><td>尾部采样</td><td>保留约 150 条，<strong>错误 100% 保留</strong></td></tr>
+        <tr><td>自适应</td><td>保留量接近目标 QPS，<strong>错误 100% 保留</strong></td></tr>
+      </tbody>
+    </table>
+    <p>
+      核心结论：<strong>尾部采样用略多的存储，换来了全部错误</strong>。
+      这个交换几乎总是值得的 —— 因为你采样日志就是为了排障。
+    </p>
+
+    <h3>指纹聚合</h3>
+    <p>
+      把消息里的数字全部替换成 <code>#</code>，就得到「指纹」：
+    </p>
+    <pre><code>upstream timeout after 340ms calling payment-svc
+upstream timeout after 1200ms calling payment-svc
+→ 指纹：upstream timeout after #ms calling payment-svc</code></pre>
+    <p>
+      这样 10 万条 ERROR 会被聚合成几个组。本项目实测：
+      1000 条日志聚成 20-40 个指纹，其中 <strong>ERROR 只占 3-4 个指纹</strong>。
+    </p>
+
+    <h2>三、指标：平均值是骗子</h2>
+
+    <h3>为什么</h3>
+    <p>
+      延迟分布是<strong>长尾</strong>的：绝大多数请求很快，极少数极慢。
+      平均值会被大量快请求拉低，掩盖住那 1% 的痛苦用户。
+    </p>
+    <p>
+      本项目实测（1000 样本，1% 长尾）：
+    </p>
+    <pre><code>平均   73.9 ms
+p50    53.7 ms
+p99   377.8 ms   ← 比平均高 5 倍
+max  2469.1 ms   ← 比 p99 还高 6 倍</code></pre>
+    <p>
+      <strong>平均值 74ms 听起来完全正常</strong>，但 1% 的用户在等 380ms 以上。
+    </p>
+
+    <h3>百分位数怎么算</h3>
+    <p>
+      精确算法：排序后取第 <code>n × q</code> 个位置。简单但要把所有样本存下来。
+    </p>
+    <p>
+      生产环境用的是<strong>直方图</strong>：只存「≤ 某个边界的数量」，
+      然后用桶内均匀分布做线性插值估算分位点。
+    </p>
+    <pre><code>桶：[10, 25, 50, 100, 250, 500, 1000, 2500, 5000, ∞]
+p99 落在 (250, 500] 桶里
+→ 插值估算 ≈ 500ms</code></pre>
+
+    <h3>桶估算的误差</h3>
+    <p>
+      本项目实测：精确 p99 = 403.3ms，桶估算 = 500ms，<strong>误差 24%</strong>。
+    </p>
+    <p>
+      这不是 bug，是直方图的固有代价。所以：
+    </p>
+    <ul>
+      <li>桶边界要按业务量级设计（别用线性桶）</li>
+      <li>关键 SLO 指标建议用更细的桶</li>
+      <li>或者用 t-digest / DDSketch 这类专门的算法</li>
+    </ul>
+
+    <h3>Counter 的重置陷阱</h3>
+    <p>
+      Counter 只增不减。但进程重启后它会归零 —— 如果你直接算
+      <code>cur - prev</code>，会得到一个巨大的负数或错误的高峰。
+    </p>
+    <pre><code>t=1000  v=500
+t=2000  v=30     ← 进程重启了
+直接算：(30 - 500) / 1s = -470/s   ✗
+正确处理：当作从 0 涨到 30 → 30/s  ✓</code></pre>
+    <p>
+      本项目会检测「新值 < 旧值」并记一次 reset，用新值本身作为增量。
+    </p>
+
+    <h3>告警的 for 参数</h3>
+    <p>
+      「超过阈值就响」是最糟的设计 —— 一个尖峰就炸一次，运维会被吵到关掉告警。
+    </p>
+    <p>
+      正确的做法是加 <strong>for</strong> 参数：持续超过阈值一段时间才响。
+      状态机是：
+    </p>
+    <pre><code>inactive → pending（刚开始超）→ firing（持续够了）</code></pre>
+    <p>
+      本项目实测：单点尖峰（100→600→100）在 <code>for=3</code> 下不会触发，
+      持续超阈值（600 保持 4 拍）会触发。
+    </p>
+
+    <h2>四、链路追踪：慢在哪一环</h2>
+
+    <h3>Span 与 trace</h3>
+    <p>
+      一次请求是一个 trace，内部每个操作是一个 span。span 有：
+    </p>
+    <table class="tbl">
+      <tbody>
+        <tr><td>traceId</td><td>整条链路的 ID，跨服务传递</td></tr>
+        <tr><td>spanId / parentId</td><td>构成树形结构</td></tr>
+        <tr><td>start / duration</td><td>相对请求开始的偏移与耗时</td></tr>
+        <tr><td>service / operation</td><td>哪个服务的哪个操作</td></tr>
+      </tbody>
+    </table>
+
+    <h3>self time：谁自己慢</h3>
+    <p>
+      一个 span 的耗时包含了它的所有子 span。所以「哪个 span 最长」
+      往往只是「根 span 最长」—— 没有信息量。
+    </p>
+    <pre><code>self time = dur − 子 span 占用的时间（取并集，不重复减）</code></pre>
+    <p>
+      本项目实测「慢在数据库锁等待」那条链路：
+    </p>
+    <pre><code>gateway GET /checkout       1240ms
+└─ order createOrder        1160ms
+   ├─ inventory reserve      180ms
+   ├─ payment charge         210ms
+   └─ order insert order     720ms
+      └─ mysql INSERT        690ms
+         └─ mysql lock wait  620ms</code></pre>
+    <p>
+      self time 归因结果：<strong>mysql 690ms 排第一</strong>，
+      虽然它不是最外层的 span。这就是归因的价值。
+    </p>
+
+    <h3>关键路径</h3>
+    <p>
+      从根开始，每次选「结束时间最晚」的子 span，一路走到底。
+      这条路径决定了整个请求的最短可能耗时 —— 优化别的分支没用。
+    </p>
+
+    <h3>N+1 查询的识别</h3>
+    <p>
+      本项目第二条链路演示这个经典问题：一次 listOrders 之后，
+      逐个查 user 信息（10 次）。
+    </p>
+    <pre><code>10 次 getUser，单次 82-90ms（都不慢）
+但加起来 866ms —— 占了整个请求的 88%</code></pre>
+    <p>
+      <strong>单看每个 span 都正常</strong>，只有把它们加起来才看出问题。
+      这就是为什么需要 self time 归因（按服务汇总）。
+    </p>
+
+    <h2>五、这个项目和现有项目的关系</h2>
+    <table class="tbl">
+      <thead><tr><th>项目</th><th>关注点</th></tr></thead>
+      <tbody>
+        <tr><td>02 操作系统</td><td>调度、内存、文件系统</td></tr>
+        <tr><td>03 计算机网络</td><td>协议怎么把字节传对</td></tr>
+        <tr><td>13 分布式系统</td><td>多副本怎么达成一致</td></tr>
+        <tr><td><strong>14 可观测性</strong></td><td><strong>系统跑起来之后，你怎么知道它好不好</strong></td></tr>
+      </tbody>
+    </table>
+    <p>
+      前三个项目讲「怎么让它工作」，这个项目讲「怎么知道它在工作」。
+      这是从「能跑」到「能运维」的分界线。
+    </p>
+
+    <h2>六、操作速查</h2>
+    <table class="tbl">
+      <tbody>
+        <tr><td>看采样取舍</td><td>日志页看采样对比表，重点看「错误召回」列</td></tr>
+        <tr><td>看指纹聚合</td><td>日志页右下角，1000 条聚成多少组</td></tr>
+        <tr><td>看平均值骗人</td><td>指标页分位数条，平均和 p99 差多少倍</td></tr>
+        <tr><td>看桶误差</td><td>指标页「精确值 vs 桶估算」表</td></tr>
+        <tr><td>看 counter 重置</td><td>指标页勾选/取消「注入进程重启」</td></tr>
+        <tr><td>看告警抖动</td><td>指标页调 for 参数，看尖峰是否被抑制</td></tr>
+        <tr><td>看慢在哪</td><td>链路页切两条链路，对比 self time 归因</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<script src="js/algorithms/observe.js"></script>
+<script src="js/log-page.js"></script>
+<script src="js/metric-page.js"></script>
+<script src="js/trace-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

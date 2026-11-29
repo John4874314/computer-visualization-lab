@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>操作系统核心机制模拟</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<!-- ==================== 顶栏 ==================== -->
+<header class="topbar">
+  <div class="logo">
+    <span class="mark">OS</span>
+    <span>操作系统核心机制模拟</span>
+    <span class="sub">CPU 调度 · 内存管理 · 死锁</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="schedule">CPU 调度</button>
+    <button class="tab" data-view="memory">内存管理</button>
+    <button class="tab" data-view="deadlock">死锁</button>
+    <button class="tab" data-view="doc">说明</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ==================================================================
+     视图一：CPU 调度
+     ================================================================== -->
+<section class="view active" id="view-schedule">
+  <div class="layout">
+
+    <!-- 左栏：控制 -->
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>调度算法</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择算法</label>
+            <select id="algoSelect"></select>
+          </div>
+          <div class="field">
+            <label>算法说明</label>
+            <div style="font-size:12px;color:var(--text-dim);line-height:1.55" id="algoDesc"></div>
+          </div>
+          <div class="field" id="quantumField" style="display:none">
+            <label>时间片长度 <span class="val" id="quantumVal">2</span></label>
+            <input type="range" id="quantumRange" min="1" max="10" value="2">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>进程表
+          <span class="hint">可直接编辑</span>
+        </div>
+        <div class="tbl-wrap">
+          <table class="tbl" id="procTable">
+            <thead>
+              <tr>
+                <th>进程</th>
+                <th class="num">到达</th>
+                <th class="num">服务</th>
+                <th class="num">优先</th>
+              </tr>
+            </thead>
+            <tbody id="procBody"></tbody>
+          </table>
+        </div>
+        <div class="card-body" style="border-top:1px solid var(--border)">
+          <div class="btn-row">
+            <button class="btn sm" id="btnAddProc">加进程</button>
+            <button class="btn sm" id="btnDelProc">删末行</button>
+            <button class="btn sm" id="btnPreset">示例</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>播放控制</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="speedVal">60%</span></label>
+            <input type="range" id="speedRange" min="1" max="100" value="60">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="btnRun">开始</button>
+            <button class="btn" id="btnStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="btnReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>算法对比</div>
+        <div class="card-body" id="compareBox">
+          <div style="font-size:12px;color:var(--text-mute)">跑完一次调度后，这里会列出各算法在同一组进程上的平均等待时间。</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右栏：可视化 -->
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>甘特图
+          <span class="hint" id="ganttHint">尚未开始</span>
+        </div>
+        <div class="gantt-wrap">
+          <canvas id="ganttCanvas" height="112"></canvas>
+          <div class="overlay-msg" id="schedOverlay"></div>
+        </div>
+        <div class="queue-strip">
+          <span class="qlabel">就绪队列</span>
+          <span id="readyQueue"><span class="chip empty">（空）</span></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>性能指标</div>
+        <div class="stats">
+          <div class="stat"><div class="k">平均周转时间</div><div class="v" id="statAvgTAT">—</div></div>
+          <div class="stat"><div class="k">平均等待时间</div><div class="v" id="statAvgWT">—</div></div>
+          <div class="stat"><div class="k">平均响应时间</div><div class="v" id="statAvgRT">—</div></div>
+          <div class="stat"><div class="k">CPU 利用率</div><div class="v" id="statCPU">—</div></div>
+          <div class="stat"><div class="k">吞吐量</div><div class="v small" id="statTP">—</div></div>
+          <div class="stat"><div class="k">上下文切换</div><div class="v" id="statSwitch">—</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>各进程明细
+          <span class="hint">CT 完成 / TAT 周转 / WT 等待 / RT 响应</span>
+        </div>
+        <div class="tbl-wrap">
+          <table class="tbl" id="metricTable">
+            <thead>
+              <tr>
+                <th>进程</th><th class="num">到达</th><th class="num">服务</th>
+                <th class="num">开始</th><th class="num">完成</th>
+                <th class="num">CT</th><th class="num">TAT</th>
+                <th class="num">WT</th><th class="num">RT</th>
+              </tr>
+            </thead>
+            <tbody id="metricBody">
+              <tr><td colspan="9" style="text-align:center;color:var(--text-mute);font-family:var(--font)">尚未运行</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图二：内存管理
+     ================================================================== -->
+<section class="view" id="view-memory">
+  <div class="layout">
+
+    <!-- 左栏：控制 -->
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>内存管理模式</div>
+        <div class="card-body">
+          <div class="field">
+            <label>选择模式</label>
+            <select id="memMode">
+              <option value="partition">连续分配 · 动态分区</option>
+              <option value="paging">分页式 · 页面置换</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- 动态分区控制 -->
+      <div id="partitionCtrl">
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>分配算法</div>
+          <div class="card-body">
+            <div class="field">
+              <label>选择算法</label>
+              <select id="partAlgoSelect">
+                <option value="ff">首次适应 FF</option>
+                <option value="nf">循环首次适应 NF</option>
+                <option value="bf">最佳适应 BF</option>
+                <option value="wf">最坏适应 WF</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>内存总容量（KB）</label>
+              <input type="number" id="memTotal" value="640" min="100" max="4096" step="10">
+            </div>
+            <div class="field">
+              <label>算法说明</label>
+              <div style="font-size:12px;color:var(--text-dim);line-height:1.55" id="partAlgoDesc"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>发起操作</div>
+          <div class="card-body">
+            <div class="field">
+              <label>作业名</label>
+              <input type="text" id="opPid" value="A">
+            </div>
+            <div class="field">
+              <label>申请大小（KB）</label>
+              <input type="number" id="opSize" value="130" min="1" step="10">
+            </div>
+            <div class="btn-row" style="margin-bottom:8px">
+              <button class="btn primary" id="btnAlloc">申请内存</button>
+            </div>
+            <div class="btn-row" style="margin-bottom:8px">
+              <button class="btn" id="btnFree">释放</button>
+              <button class="btn" id="btnCompact">紧凑</button>
+            </div>
+            <div class="btn-row">
+              <button class="btn ghost" id="btnPartReset">清空重来</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 页面置换控制 -->
+      <div id="pagingCtrl" style="display:none">
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>置换算法</div>
+          <div class="card-body">
+            <div class="field">
+              <label>选择算法</label>
+              <select id="replAlgoSelect"></select>
+            </div>
+            <div class="field">
+              <label>算法说明</label>
+              <div style="font-size:12px;color:var(--text-dim);line-height:1.55" id="replAlgoDesc"></div>
+            </div>
+            <div class="field">
+              <label>物理块数 <span class="val" id="frameVal">3</span></label>
+              <input type="range" id="frameRange" min="1" max="7" value="3">
+            </div>
+            <div class="field">
+              <label>页面访问串（逗号或空格分隔）</label>
+              <input type="text" id="refInput" value="1,2,3,4,1,2,5,1,2,3,4,5">
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>播放控制</div>
+          <div class="card-body">
+            <div class="field">
+              <label>播放速度 <span class="val" id="replSpeedVal">62%</span></label>
+              <input type="range" id="replSpeedRange" min="1" max="100" value="62">
+            </div>
+            <div class="btn-row" style="margin-bottom:8px">
+              <button class="btn primary" id="btnReplRun">开始</button>
+              <button class="btn" id="btnReplStep">单步</button>
+            </div>
+            <div class="btn-row">
+              <button class="btn" id="btnReplReset">重置</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>算法对比</div>
+          <div class="card-body" id="replCompare"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右栏：可视化 -->
+    <div>
+      <!-- 动态分区可视化 -->
+      <div id="partitionView">
+        <div class="card">
+          <div class="card-head">
+            <span class="dot"></span>内存分区图
+            <span class="hint" id="memHint">初始状态</span>
+          </div>
+          <div class="card-body" style="padding:16px 16px 10px">
+            <div class="mem-bar" id="memBar"></div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-mute);font-family:var(--mono);margin-top:5px">
+              <span>0</span><span id="memEndLabel">640 KB</span>
+            </div>
+          </div>
+          <div class="legend">
+            <span class="item"><span class="sw" style="background:repeating-linear-gradient(45deg,#eef1f6,#eef1f6 4px,#e6eaf1 4px,#e6eaf1 8px)"></span>空闲分区</span>
+            <span class="item"><span class="sw" style="background:#4f6ef7"></span>已分配作业</span>
+            <span class="item" style="color:var(--text-mute)">数字为该分区的起止地址与大小</span>
+          </div>
+          <div class="card-body" style="border-top:1px solid var(--border)">
+            <div style="font-size:12.5px;color:var(--text-dim);line-height:1.6" id="partNote">点击左侧「申请内存」开始模拟。</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>碎片统计</div>
+          <div class="stats">
+            <div class="stat"><div class="k">空闲总量</div><div class="v" id="partStatFree">—</div></div>
+            <div class="stat"><div class="k">最大连续空闲块</div><div class="v" id="partStatLargest">—</div></div>
+            <div class="stat"><div class="k">外部碎片率</div><div class="v" id="partStatFrag">—</div></div>
+          </div>
+          <div class="card-body" style="border-top:1px solid var(--border);font-size:12px;color:var(--text-mute);line-height:1.6">
+            外部碎片率 = 1 − 最大连续空闲块 / 空闲总量。该值越大，说明空闲内存越零散、越难满足大作业。
+          </div>
+        </div>
+      </div>
+
+      <!-- 页面置换可视化 -->
+      <div id="pagingView" style="display:none">
+        <div class="card">
+          <div class="card-head">
+            <span class="dot"></span>物理块状态
+            <span class="hint" id="replHint">等待开始</span>
+          </div>
+          <div class="frame-grid" id="frameGrid"></div>
+          <div class="card-body" style="border-top:1px solid var(--border);font-size:12.5px;color:var(--text-dim);line-height:1.6" id="replNote">
+            点击左侧「开始」逐次访问页面。
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="dot"></span>页面访问串
+            <span class="hint">绿色命中 / 红色缺页</span>
+          </div>
+          <div class="ref-string" id="refString"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="dot"></span>置换效果</div>
+          <div class="stats">
+            <div class="stat"><div class="k">缺页次数</div><div class="v" id="statFaults">—</div></div>
+            <div class="stat"><div class="k">缺页率</div><div class="v" id="statFaultRate">—</div></div>
+            <div class="stat"><div class="k">命中率</div><div class="v ok" id="statHitRate">—</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图三：死锁
+     ================================================================== -->
+<section class="view" id="view-deadlock">
+  <div class="layout">
+
+    <div>
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>示例数据</div>
+        <div class="card-body">
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn" id="btnPresetSafe">安全状态</button>
+            <button class="btn" id="btnPresetUnsafe">不安全状态</button>
+          </div>
+          <div style="font-size:11.5px;color:var(--text-mute);line-height:1.6">
+            经典 5 进程 3 类资源算例。两份数据仅在「当前可用资源 Available」上不同，
+            便于观察同一套 Max / Allocation 在资源紧张时如何滑向不安全状态。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>安全性检查</div>
+        <div class="card-body">
+          <div class="field">
+            <label>播放速度 <span class="val" id="dlSpeedVal">62%</span></label>
+            <input type="range" id="dlSpeedRange" min="1" max="100" value="62">
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn primary" id="btnDlRun">开始推导</button>
+            <button class="btn" id="btnDlStep">单步</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="btnDlReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>资源请求</div>
+        <div class="card-body">
+          <div class="field">
+            <label>申请进程</label>
+            <select id="reqProc"></select>
+          </div>
+          <div class="field">
+            <label>请求向量（三类资源，逗号分隔）</label>
+            <input type="text" id="reqVec" value="0,1,0">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnRequest">提交请求</button>
+          </div>
+          <div style="font-size:11.5px;color:var(--text-mute);line-height:1.6;margin-top:9px">
+            系统会依次判断：请求是否超过 Need → 是否超过 Available → 试探分配后是否仍安全。
+            任一条不通过，请求都会被告知原因（或回滚）。
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>资源状态矩阵
+          <span class="hint">Max 最大需求 · Allocation 已分配 · Need 还需</span>
+        </div>
+        <div class="tbl-wrap">
+          <table class="tbl matrix-tbl" id="dlMatrix">
+            <thead>
+              <tr>
+                <th>进程</th>
+                <th colspan="3" style="text-align:center">Max</th>
+                <th colspan="3" style="text-align:center">Allocation</th>
+                <th colspan="3" style="text-align:center">Need</th>
+                <th>完成</th>
+              </tr>
+              <tr>
+                <th></th>
+                <th class="num">A</th><th class="num">B</th><th class="num">C</th>
+                <th class="num">A</th><th class="num">B</th><th class="num">C</th>
+                <th class="num">A</th><th class="num">B</th><th class="num">C</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="dlMatrixBody"></tbody>
+          </table>
+        </div>
+        <div class="queue-strip">
+          <span class="qlabel">Available</span>
+          <span id="availDisplay"></span>
+          <span class="qlabel" style="margin-left:16px">Work</span>
+          <span id="workDisplay"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="dot"></span>安全序列推导</div>
+        <div class="safe-seq" id="safeSeqBox">
+          <span style="color:var(--text-mute);font-size:12.5px">尚未开始推导</span>
+        </div>
+        <div class="card-body" style="border-top:1px solid var(--border);font-size:12.5px;color:var(--text-dim);line-height:1.65" id="dlNote">
+          点击左侧「开始推导」，系统会逐步寻找 Need ≤ Work 的进程。
+        </div>
+        <div id="dlVerdictBox"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="dot"></span>资源分配图
+          <span class="hint" id="dlGraphHint">双击加进程 · 右键加资源 · 依次点两节点连边</span>
+        </div>
+        <div class="card-body" style="padding-bottom:10px">
+          <div class="btn-row" style="margin-bottom:0;align-items:center">
+            <button class="btn sm" id="btnGraphPreset" style="flex:0 0 auto">载入死锁示例</button>
+            <button class="btn sm" id="btnGraphClear" style="flex:0 0 auto">清空</button>
+            <span style="font-size:11.5px;color:var(--text-mute);line-height:1.6;margin-left:4px">
+              双击画布加进程 P，右键加资源 R，拖动排版，依次点两个节点连边；系统实时检测环路。
+            </span>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="dlGraphCanvas" height="320"></canvas>
+        </div>
+        <div class="legend">
+          <span class="item"><span class="sw" style="background:#eef1fe;border:1px solid #4f6ef7"></span>进程</span>
+          <span class="item"><span class="sw" style="background:#fef3c7;border:1px solid #f59e0b"></span>资源</span>
+          <span class="item"><span class="sw" style="background:#ef4444"></span>环路（死锁）</span>
+          <span class="item" style="color:var(--text-mute)">单实例资源前提下，有环即死锁</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================================================================
+     视图四：说明
+     ================================================================== -->
+<section class="view" id="view-doc">
+  <div class="doc card">
+    <div class="card-body" style="padding:22px 26px">
+
+      <h2><span class="mark" style="width:22px;height:22px;font-size:12px">OS</span>操作系统核心机制模拟</h2>
+      <p>
+        这是一个把操作系统三大核心机制「跑起来给人看」的教学模拟器。与常见的同类工具不同，它
+        <strong>不依赖任何网络资源与第三方库</strong>——所有图表、动画均由原生 Canvas 绘制，
+        双击即用，断网也能跑。
+      </p>
+
+      <h2>一、CPU 调度</h2>
+      <p>实现了七种调度算法，并统一计算四类指标：完成时间 CT、周转时间 TAT、等待时间 WT、响应时间 RT。</p>
+      <table class="tbl">
+        <thead><tr><th>算法</th><th>类型</th><th>特点</th></tr></thead>
+        <tbody>
+          <tr><td>FCFS 先来先服务</td><td>非抢占</td><td>按到达顺序执行，实现最简单，长作业会拖累短作业</td></tr>
+          <tr><td>SJF 短作业优先</td><td>非抢占</td><td>平均等待时间最小，但长作业可能饿死</td></tr>
+          <tr><td>SRTF 最短剩余时间优先</td><td>抢占</td><td>SJF 的抢占版，平均等待时间理论上最优</td></tr>
+          <tr><td>RR 时间片轮转</td><td>抢占</td><td>响应快、公平，适合分时系统；时间片过大退化为 FCFS</td></tr>
+          <tr><td>优先级（非抢占）</td><td>非抢占</td><td>始终选优先级最高者，选定后不打断</td></tr>
+          <tr><td>优先级（抢占）</td><td>抢占</td><td>高优先级一到就抢占，实时性好，低优先级可能饿死</td></tr>
+          <tr><td>多级反馈队列</td><td>抢占</td><td>新进程进最高级，用完时间片降级且时间片加倍，兼顾短作业响应与大作业吞吐</td></tr>
+        </tbody>
+      </table>
+
+      <div class="tip">
+        <strong>指标公式：</strong>周转时间 = 完成时间 − 到达时间；等待时间 = 周转时间 − 服务时间；
+        响应时间 = 首次获得 CPU 时刻 − 到达时间。
+      </div>
+
+      <h2>二、内存管理</h2>
+
+      <h3>动态分区分配</h3>
+      <p>内存划分成若干分区，按需分配与回收，回收时自动合并相邻空闲区。</p>
+      <table class="tbl">
+        <thead><tr><th>算法</th><th>选择策略</th><th>主要缺陷</th></tr></thead>
+        <tbody>
+          <tr><td>首次适应 FF</td><td>低地址起第一个够大的分区</td><td>低地址区积累大量小碎片</td></tr>
+          <tr><td>循环首次适应 NF</td><td>从上次位置继续查找</td><td>分配均匀但缺乏大分区</td></tr>
+          <tr><td>最佳适应 BF</td><td>能满足的最小分区</td><td>留下最多难以利用的外碎片</td></tr>
+          <tr><td>最坏适应 WF</td><td>最大的分区</td><td>大分区被迅速耗尽，大作业难以装入</td></tr>
+        </tbody>
+      </table>
+      <p>
+        <strong>外部碎片率</strong> = 1 − 最大连续空闲块 / 空闲总量。空闲总量再大，若都是零散小块，
+        大作业依然装不进去——这正是需要「紧凑」的原因。
+      </p>
+
+      <h3>页面置换</h3>
+      <table class="tbl">
+        <thead><tr><th>算法</th><th>淘汰原则</th><th>备注</th></tr></thead>
+        <tbody>
+          <tr><td>OPT 最佳置换</td><td>未来最久不用的页</td><td>缺页理论最少，但需预知未来，仅作基准</td></tr>
+          <tr><td>FIFO 先进先出</td><td>最早进入内存的页</td><td>可能出现 <span class="badge red">Belady 异常</span></td></tr>
+          <tr><td>LRU 最近最久未使用</td><td>最久未被访问的页</td><td>接近 OPT，但需硬件记录访问时间</td></tr>
+          <tr><td>Clock 时钟算法</td><td>环形扫描 + 引用位</td><td>LRU 的实用近似，实际系统最常用</td></tr>
+        </tbody>
+      </table>
+
+      <div class="tip">
+        <strong>Belady 异常</strong>值得亲手试一次：用访问串
+        <code>1,2,3,4,1,2,5,1,2,3,4,5</code> 和 FIFO，物理块取 3 时缺页 9 次，
+        取 4 时反而缺页 10 次——<strong>内存变多，性能反而变差</strong>。
+        LRU 与 OPT 具备「栈属性」，不会出现这种现象。
+      </div>
+
+      <h2>三、死锁与银行家算法</h2>
+      <p>
+        银行家算法的核心是<strong>安全性检查</strong>：不断寻找 <code>Need ≤ Work</code> 的进程，
+        让它执行完并归还资源；若所有进程都能依次完成，系统处于安全状态，这个次序就是一条<strong>安全序列</strong>。
+      </p>
+      <p>资源请求的处理遵循三段判断：</p>
+      <ol>
+        <li><strong>Request ≤ Need ？</strong> 否则属于非法请求（申请超过声明的最大需求）</li>
+        <li><strong>Request ≤ Available ？</strong> 否则资源不够，进程必须等待</li>
+        <li><strong>试探分配后系统是否仍安全？</strong> 不安全则拒绝并回滚，避免走向死锁</li>
+      </ol>
+
+      <div class="tip">
+        <strong>安全状态 ≠ 不会死锁，而是「存在一种分配顺序能让所有进程完成」。</strong>
+        不安全状态也不等于立刻死锁，只是<strong>可能</strong>死锁——所以系统要回避。
+      </div>
+
+      <h3>资源分配图</h3>
+      <p>
+        进程 → 资源 的边表示「请求」，资源 → 进程 的边表示「已分配」。
+        在<strong>每类资源仅一个实例</strong>的前提下，图中<strong>存在环 ⇔ 存在死锁</strong>。
+      </p>
+
+      <h2>四、设计说明</h2>
+      <p>三个模块的算法全部写成 <strong>generator</strong>，逐步 <code>yield</code> 出「帧」：</p>
+      <pre><code>function* safetyCheck(available, max, alloc) {
+  while (能找到 Need ≤ Work 的进程) {
+    // 推进一步
+    yield { work, finish, safeSeq, note };
+  }
+  return { safe, seq };
+}</code></pre>
+      <p>
+        这样算法逻辑与画面渲染彻底解耦：同一套算法既能被自动化测试直接调用，
+        又能支持暂停、单步、调速，无需为动画改动任何算法代码。
+      </p>
+
+      <h2>五、操作速查</h2>
+      <table class="tbl">
+        <tbody>
+          <tr><td>开始 / 暂停</td><td>逐帧推进调度或置换过程</td></tr>
+          <tr><td>单步</td><td>只推进一帧，适合对着讲解逐步演示</td></tr>
+          <tr><td>进程表编辑</td><td>CPU 调度页可直接点击单元格修改到达/服务/优先数</td></tr>
+          <tr><td>双击画布 / 右键画布</td><td>死锁页分别添加进程节点与资源节点</td></tr>
+        </tbody>
+      </table>
+
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ==================== 脚本 ==================== -->
+<script src="js/algorithms/schedule.js"></script>
+<script src="js/algorithms/memory.js"></script>
+<script src="js/algorithms/deadlock.js"></script>
+<script src="js/schedule-page.js"></script>
+<script src="js/memory-page.js"></script>
+<script src="js/deadlock-page.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>

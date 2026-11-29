@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>算法与数据结构可视化系统</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+
+<!-- ==================== 顶部导航 ==================== -->
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">AL</div>
+    <span>算法与数据结构可视化系统</span>
+    <span class="brand-sub">排序 · 寻路 · 图算法</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="sort">排序算法</button>
+    <button class="tab" data-view="maze">迷宫与寻路</button>
+    <button class="tab" data-view="graph">图算法</button>
+    <button class="tab" data-view="about">说明</button>
+  </nav>
+</header>
+
+<!-- ==================== 排序模块 ==================== -->
+<main class="layout" id="view-sort">
+
+  <aside class="sidebar">
+    <div class="card">
+      <div class="card-head"><h2>算法选择</h2></div>
+      <div class="card-body">
+        <div class="field">
+          <label>排序算法</label>
+          <select id="algoSelect"></select>
+        </div>
+        <p class="note" id="algoDesc"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>数据设置</h2></div>
+      <div class="card-body">
+        <div class="field">
+          <label>数据规模 <span class="val" id="sizeVal">60</span></label>
+          <input type="range" id="sizeRange" min="10" max="220" value="60" step="5">
+        </div>
+        <div class="field">
+          <label>初始分布</label>
+          <select id="distSelect">
+            <option value="random">随机分布</option>
+            <option value="nearly">近乎有序</option>
+            <option value="sorted">完全有序</option>
+            <option value="reversed">完全逆序</option>
+            <option value="fewUnique">少量唯一值</option>
+            <option value="sawtooth">锯齿分布</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>播放速度 <span class="val" id="speedVal">60%</span></label>
+          <input type="range" id="speedRange" min="1" max="100" value="60">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>操作</h2></div>
+      <div class="card-body">
+        <div class="field">
+          <button class="btn btn-block" id="btnNew">生成新数组（N）</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btnStart">开始（空格）</button>
+          <button class="btn" id="btnPause" disabled>暂停</button>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button class="btn" id="btnStep">单步（→）</button>
+          <button class="btn btn-danger" id="btnReset">重置（R）</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <section class="stage">
+    <div class="canvas-wrap">
+      <canvas id="sortCanvas"></canvas>
+      <div class="overlay-msg" id="overlayMsg"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>运行统计</h2>
+        <span class="hint">比较次数按「每帧一次基本操作」估算</span>
+      </div>
+      <div class="card-body">
+        <div class="stats">
+          <div class="stat"><div class="k">元素个数</div><div class="v" id="statSize">0</div></div>
+          <div class="stat"><div class="k">基本操作</div><div class="v accent" id="statCompare">0</div></div>
+          <div class="stat"><div class="k">元素移动</div><div class="v purple" id="statSwap">0</div></div>
+          <div class="stat"><div class="k">执行步数</div><div class="v ok" id="statSteps">0</div></div>
+          <div class="stat"><div class="k">运行耗时</div><div class="v warn" id="statElapsed">0.0 ms</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>颜色图例</h2></div>
+      <div class="card-body">
+        <div class="legend">
+          <span class="legend-item"><span class="swatch" style="background:#93b4e8"></span>未处理</span>
+          <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span>主要比较对象</span>
+          <span class="legend-item"><span class="swatch" style="background:#ef4444"></span>次要比较对象</span>
+          <span class="legend-item"><span class="swatch" style="background:#10b981"></span>已就位</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>九种排序算法复杂度对照</h2></div>
+      <div class="card-body tight">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>算法</th><th class="mono">平均</th><th class="mono">最坏</th>
+                <th class="mono">空间</th><th>稳定性</th>
+              </tr>
+            </thead>
+            <tbody id="complexityBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ==================== 迷宫与寻路模块 ==================== -->
+<main class="layout hidden" id="view-maze">
+
+  <aside class="sidebar">
+    <div class="card">
+      <div class="card-head"><h2>迷宫生成</h2></div>
+      <div class="card-body">
+        <div class="field">
+          <label>生成算法</label>
+          <select id="mazeGenSelect"></select>
+        </div>
+        <div class="field">
+          <label>网格尺寸</label>
+          <select id="mazeSizeSelect">
+            <option value="21">21 × 21（小）</option>
+            <option value="31">31 × 31</option>
+            <option value="41" selected>41 × 41（推荐）</option>
+            <option value="61">61 × 61</option>
+            <option value="81">81 × 81（大）</option>
+          </select>
+        </div>
+        <button class="btn btn-primary btn-block" id="btnGenMaze">生成迷宫</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>寻路算法</h2></div>
+      <div class="card-body">
+        <div class="field">
+          <label>寻路算法</label>
+          <select id="mazeSearchSelect"></select>
+        </div>
+        <div class="field">
+          <label>启发函数（A* 专用）</label>
+          <select id="heurSelect">
+            <option value="manhattan">曼哈顿距离 |dx|+|dy|</option>
+            <option value="euclidean">欧氏距离 √(dx²+dy²)</option>
+            <option value="octile">八方向距离</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>启发权重 w <span class="val" id="weightVal">1.0</span></label>
+          <input type="range" id="weightRange" min="0" max="50" value="10" step="1">
+        </div>
+        <div class="field">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+            <input type="checkbox" id="diagCheck" style="width:auto">
+            <span>允许八方向移动（含对角）</span>
+          </label>
+        </div>
+        <button class="btn btn-primary btn-block" id="btnSearch">开始寻路</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>播放控制</h2></div>
+      <div class="card-body">
+        <div class="field">
+          <label>速度 <span class="val" id="mazeSpeedVal">50%</span></label>
+          <input type="range" id="mazeSpeedRange" min="1" max="100" value="50">
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="btnPauseSearch">暂停</button>
+          <button class="btn" id="btnStepSearch">单步</button>
+        </div>
+        <div style="margin-top:8px">
+          <button class="btn btn-block" id="btnClearPath">清除路径与探索痕迹</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <section class="stage">
+    <div class="canvas-wrap">
+      <canvas id="mazeCanvas"></canvas>
+      <div class="overlay-msg" id="mazeOverlay"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>寻路结果对比</h2>
+        <span class="hint">同一迷宫下重跑不同算法即可横向比较</span>
+      </div>
+      <div class="card-body">
+        <div class="stats">
+          <div class="stat"><div class="k">网格尺寸</div><div class="v" id="mSize">41×41</div></div>
+          <div class="stat"><div class="k">路径长度</div><div class="v accent" id="mPathLen">—</div></div>
+          <div class="stat"><div class="k">扩展节点数</div><div class="v purple" id="mExpanded">—</div></div>
+          <div class="stat"><div class="k">执行步数</div><div class="v ok" id="mSteps">0</div></div>
+          <div class="stat"><div class="k">运行耗时</div><div class="v warn" id="mElapsed">—</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>颜色图例</h2></div>
+      <div class="card-body">
+        <div class="legend">
+          <span class="legend-item"><span class="swatch" style="background:#334155"></span>墙体</span>
+          <span class="legend-item"><span class="swatch" style="background:#c7dbff"></span>已探索</span>
+          <span class="legend-item"><span class="swatch" style="background:#9dc0f7"></span>待探索边界</span>
+          <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span>当前节点</span>
+          <span class="legend-item"><span class="swatch" style="background:#fbbf24"></span>最终路径</span>
+          <span class="legend-item"><span class="swatch" style="background:#10b981"></span>起点</span>
+          <span class="legend-item"><span class="swatch" style="background:#ef4444"></span>终点</span>
+        </div>
+        <p class="note" style="margin-top:10px">
+          <strong>操作提示：</strong>拖动绿色起点与红色终点可改变起终点位置；
+          在网格上<strong>左键拖拽涂墙</strong>、<strong>右键拖拽擦墙</strong>。
+        </p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>迷宫生成算法特性对比</h2></div>
+      <div class="card-body tight">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>算法</th><th>结构特征</th><th class="mono">复杂度</th><th>数据结构</th></tr>
+            </thead>
+            <tbody id="mazeTraitBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ==================== 图算法模块 ==================== -->
+<main class="layout hidden" id="view-graph">
+
+  <aside class="sidebar">
+    <div class="card">
+      <div class="card-head"><h2>算法选择</h2></div>
+      <div class="card-body">
+        <div class="field">
+          <label>图算法</label>
+          <select id="graphAlgoSelect"></select>
+        </div>
+        <div class="field">
+          <label>时间复杂度</label>
+          <div class="formula" id="graphComplexity">—</div>
+        </div>
+        <p class="note" id="graphResultNote">—</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>图的设置</h2></div>
+      <div class="card-body">
+        <div class="field">
+          <label>预设图</label>
+          <select id="graphPresetSelect"></select>
+        </div>
+        <button class="btn btn-block" id="btnLoadPreset">加载预设图</button>
+
+        <div class="field" style="margin-top:14px">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+            <input type="checkbox" id="directedCheck" style="width:auto">
+            <span>有向图</span>
+          </label>
+        </div>
+        <div class="field">
+          <label>起点 / 源点</label>
+          <select id="graphSourceSelect"></select>
+        </div>
+        <div class="field">
+          <label>终点</label>
+          <select id="graphTargetSelect"></select>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>播放控制</h2></div>
+      <div class="card-body">
+        <div class="field">
+          <label>速度 <span class="val" id="graphSpeedVal">55%</span></label>
+          <input type="range" id="graphSpeedRange" min="1" max="100" value="55">
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btnRunGraph">运行</button>
+          <button class="btn" id="btnPauseGraph">暂停</button>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button class="btn" id="btnStepGraph">单步</button>
+          <button class="btn btn-danger" id="btnClearGraph">清空</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <section class="stage">
+    <div class="canvas-wrap">
+      <canvas id="graphCanvas"></canvas>
+      <div class="overlay-msg" id="graphOverlay"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>图信息</h2>
+        <span class="hint">双击空白处添加节点 · 依次点击两点连边 · 拖动节点可移动</span>
+      </div>
+      <div class="card-body">
+        <div class="stats">
+          <div class="stat"><div class="k">节点数</div><div class="v" id="gNodes">0</div></div>
+          <div class="stat"><div class="k">边数</div><div class="v" id="gEdges">0</div></div>
+          <div class="stat"><div class="k">执行步数</div><div class="v ok" id="gSteps">0</div></div>
+          <div class="stat"><div class="k">结果摘要</div><div class="v accent" id="gResult">—</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>颜色图例</h2></div>
+      <div class="card-body">
+        <div class="legend">
+          <span class="legend-item"><span class="swatch" style="background:#fbbf24"></span>正在处理</span>
+          <span class="legend-item"><span class="swatch" style="background:#93c5fd"></span>已访问/已定距</span>
+          <span class="legend-item"><span class="swatch" style="background:#6ee7b7"></span>已入生成树</span>
+          <span class="legend-item"><span class="swatch" style="background:#10b981"></span>起点</span>
+          <span class="legend-item"><span class="swatch" style="background:#ef4444"></span>终点</span>
+          <span class="legend-item"><span class="swatch" style="background:#b9c4d2"></span>未处理边</span>
+          <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span>考察中边</span>
+          <span class="legend-item"><span class="swatch" style="background:#ef4444"></span>被弃边</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>最短距离表</h2></div>
+      <div class="card-body tight">
+        <div class="table-wrap" style="max-height:220px;overflow-y:auto">
+          <table>
+            <thead><tr><th>节点</th><th class="num">距源点距离</th></tr></thead>
+            <tbody id="distTableBody"><tr><td colspan="2">—</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>九种图算法速查</h2></div>
+      <div class="card-body tight">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>算法</th><th>类别</th><th class="mono">复杂度</th><th>适用图</th></tr>
+            </thead>
+            <tbody id="graphTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ==================== 说明页 ==================== -->
+<main class="layout hidden" id="view-about" style="grid-template-columns:1fr">
+  <section class="stage" style="max-width:900px;margin:0 auto">
+    <div class="card">
+      <div class="card-head"><h2>关于本系统</h2></div>
+      <div class="card-body">
+        <p class="note">
+          这是一个<strong>纯前端、零依赖</strong>的算法可视化系统。整个程序只有一个 HTML 入口和若干
+          JavaScript 文件，不需要安装任何运行环境、不需要联网、不需要启动服务器——
+          直接双击 <code>index.html</code> 即可使用。
+        </p>
+        <p class="note">
+          全部算法均为本系统自行实现，代码中带有详细的中文注释，可直接用作学习参考。
+        </p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>内部设计：生成器驱动的动画</h2></div>
+      <div class="card-body">
+        <p class="note">
+          本系统所有算法都实现为 JavaScript 的<strong>生成器函数</strong>（<code>function*</code>）。
+          算法每推进一步就用 <code>yield</code> 交出一个「快照帧」，帧里描述了当前的数组状态、
+          高亮位置、已就位集合等信息。渲染层只负责把帧画出来。
+        </p>
+        <div class="formula">
+function* bubble(arr) {<br>
+&nbsp;&nbsp;for (...) {<br>
+&nbsp;&nbsp;&nbsp;&nbsp;yield frame(arr, j, j+1, sorted, '比较相邻元素');<br>
+&nbsp;&nbsp;&nbsp;&nbsp;// ... 交换逻辑<br>
+&nbsp;&nbsp;}<br>
+}
+        </div>
+        <p class="note">
+          这样做的直接好处是：算法逻辑与动画彻底解耦，于是可以免费获得
+          <strong>单步执行、暂停、调速、回退、多算法并行对比</strong>等能力，
+          而算法代码本身保持与教科书伪码几乎一致的形态。
+        </p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>快捷键</h2></div>
+      <div class="card-body">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>按键</th><th>作用</th><th>适用模块</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">空格</td><td>开始 / 暂停播放</td><td>排序</td></tr>
+              <tr><td class="mono">→</td><td>单步前进一帧</td><td>排序</td></tr>
+              <tr><td class="mono">R</td><td>重置到初始状态</td><td>排序</td></tr>
+              <tr><td class="mono">N</td><td>生成新的随机数组</td><td>排序</td></tr>
+              <tr><td class="mono">Esc</td><td>取消当前的连边操作</td><td>图算法</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>目录结构</h2></div>
+      <div class="card-body">
+        <div class="formula">
+01-源码/<br>
+├── index.html&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;主入口，双击即可运行<br>
+├── css/<br>
+│&nbsp;&nbsp;&nbsp;└── main.css&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;全部样式<br>
+└── js/<br>
+&nbsp;&nbsp;&nbsp;&nbsp;├── algorithms/&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;算法引擎（纯逻辑，可独立复用）<br>
+&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;├── sort.js&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;9 种排序算法<br>
+&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;├── maze.js&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;3 种迷宫生成 + 4 种寻路<br>
+&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;└── graph.js&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;9 种图算法<br>
+&nbsp;&nbsp;&nbsp;&nbsp;├── sort-page.js&nbsp;&nbsp;&nbsp;排序页控制器<br>
+&nbsp;&nbsp;&nbsp;&nbsp;├── maze-page.js&nbsp;&nbsp;&nbsp;迷宫页控制器<br>
+&nbsp;&nbsp;&nbsp;&nbsp;└── graph-page.js&nbsp;&nbsp;图算法页控制器
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  算法与数据结构可视化系统 · 纯前端零依赖实现 · 全部算法附中文注释，可直接作为学习参考
+</footer>
+
+<!-- 消息条 -->
+<div class="toast" id="graphToast"></div>
+
+<!-- ==================== 脚本 ==================== -->
+<script src="js/algorithms/sort.js"></script>
+<script src="js/algorithms/maze.js"></script>
+<script src="js/algorithms/graph.js"></script>
+<script src="js/sort-page.js"></script>
+<script src="js/maze-page.js"></script>
+<script src="js/graph-page.js"></script>
+
+<script>
+/* ==========================================================================
+   主控制器：标签页切换 + 静态表格填充
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  /* ---------- 1. 标签页切换 ---------- */
+  const tabs  = document.querySelectorAll('.tab');
+  const views = {
+    sort:  document.getElementById('view-sort'),
+    maze:  document.getElementById('view-maze'),
+    graph: document.getElementById('view-graph'),
+    about: document.getElementById('view-about')
+  };
+
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      const target = tab.dataset.view;
+
+      tabs.forEach(t => t.classList.toggle('active', t === tab));
+      Object.entries(views).forEach(([k, el]) => {
+        el.classList.toggle('hidden', k !== target);
+      });
+
+      // 切换后触发一次 resize，让画布按新容器宽度重新计算尺寸
+      window.dispatchEvent(new Event('resize'));
+    });
+  });
+
+  /* ---------- 2. 排序算法复杂度表 ---------- */
+  const complexityBody = document.getElementById('complexityBody');
+  if (complexityBody && window.SortAlgorithms) {
+    complexityBody.innerHTML = window.SortAlgorithms.registry.map(a => `
+      <tr>
+        <td><span class="dot" style="background:${a.color}"></span>${a.name}</td>
+        <td class="mono">${a.avg}</td>
+        <td class="mono">${a.worst}</td>
+        <td class="mono">${a.space}</td>
+        <td>${a.stable ? '<span style="color:#10b981">稳定</span>' : '<span style="color:#8b96a5">不稳定</span>'}</td>
+      </tr>
+    `).join('');
+  }
+
+  /* ---------- 3. 迷宫生成算法对比表 ---------- */
+  const mazeTraitBody = document.getElementById('mazeTraitBody');
+  if (mazeTraitBody && window.MazeEngine) {
+    const structures = {
+      backtracker: '栈（DFS）',
+      prim:        '边界墙列表',
+      division:    '递归分区'
+    };
+    mazeTraitBody.innerHTML = window.MazeEngine.generators.map(g => `
+      <tr>
+        <td>${g.name}</td>
+        <td>${g.trait}</td>
+        <td class="mono">${g.complexity}</td>
+        <td>${structures[g.id] || '—'}</td>
+      </tr>
+    `).join('');
+  }
+
+  /* ---------- 4. 图算法速查表 ---------- */
+  const graphTableBody = document.getElementById('graphTableBody');
+  if (graphTableBody && window.GraphEngine) {
+    const applicable = {
+      'kruskal':   '无向图',
+      'prim':      '无向图',
+      'topo-kahn': '有向无环图',
+      'topo-dfs':  '有向无环图',
+      'dijkstra':  '非负权图',
+      'bellman':   '可含负权',
+      'floyd':     '任意图',
+      'bfs':       '任意图',
+      'dfs':       '任意图'
+    };
+    graphTableBody.innerHTML = window.GraphEngine.registry.map(a => `
+      <tr>
+        <td>${a.name}</td>
+        <td>${a.group}</td>
+        <td class="mono">${a.complexity}</td>
+        <td>${applicable[a.id] || '任意图'}</td>
+      </tr>
+    `).join('');
+  }
+})();
+</script>
+
+</body>
+</html>
